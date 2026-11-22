@@ -1,160 +1,106 @@
 # Spotify Track Recommender — Project Progress & Engineering Report
 
 **Date:** November 2026  
-**Status:** Preprocessing, Validation & Feature Engineering Complete  
+**Status:** Step 1 (Preprocessing) & Step 2 (KNN & Distance Metrics) Complete  
 **Artifact Location:** `reports/project_progress_report.md`  
+**Test Suite:** 37 automated tests passing (`pytest`)  
 
 ---
 
 ## 1. Executive Summary
 
-This report documents the architectural and data engineering milestones completed for the **Spotify Track Recommender** project. The system is designed to provide top-$k$ similar music recommendations using **Random Forest Leaf Proximity** as a supervised metric learning baseline, benchmarked against unsupervised distance metrics.
+This report documents the ongoing engineering progress of the **Spotify Track Recommender** project. 
 
-All preliminary stages—from raw data profiling and data cleaning to feature engineering, domain validation, multi-genre lossless aggregation, and feature importance extraction—have been executed with automated test coverage and professional engineering hygiene.
+The system provides top-$k$ similar music recommendations across five independent, user-controllable similarity dimensions (**Mood**, **Acoustic**, **Rhythm**, **Harmonic**, **Genre**). The project follows strict machine learning best practices: zero data leakage, group-aware multi-label stratified data splitting, dimension-specific feature transformations, and empirical benchmarking of similarity algorithms.
 
----
-
-## 2. Dataset Profiling & Initial Inspection
-
-* **Raw Data Source:** Kaggle (`maharshipandya/-spotify-tracks-dataset`)
-* **Raw Dimensions:** 114,000 rows × 21 columns (~20 MB)
-* **Initial Genre Distribution:** Exactly 114 distinct genres, perfectly balanced with 1,000 records per genre.
-* **Feature Schema:**
-  * 10 continuous audio features (`danceability`, `energy`, `loudness`, `speechiness`, `acousticness`, `instrumentalness`, `liveness`, `valence`, `tempo`, `duration_ms`)
-  * 4 original categorical features (`key`, `mode`, `time_signature`, `explicit`)
-  * Metadata & Identifiers (`track_id`, `artists`, `album_name`, `track_name`, `popularity`)
-  * Target Label (`track_genre`)
+Milestones completed to date:
+1. **Data Cleaning & Multi-Genre Aggregation:** Pruned corrupted rows, resolved 3-layer duplicate tracks, and aggregated multi-genre songs losslessly (89,740 unique physical tracks).
+2. **Text Normalization & Version Tag Extraction:** NFKC normalization, casefolding, and metadata-preserving version extraction (`live`, `remix`, `remaster`, etc.).
+3. **Feature Architecture V1 & Leakage-Free Split:** 5 independent dimensions, filter/metadata isolation, and a 70/15/15 group-aware stratified split over 81,205 song groups with 0% group leakage.
+4. **Step 1 (Leakage-Free Dimension Preprocessing):** Built `DimensionPreprocessor` fitted strictly on Train (62,734 tracks) with harmonic Circle of Fifths projection and multi-hot genre binarization.
+5. **Step 2 (KNN & Distance Metrics Benchmarking):** Evaluated mathematically valid combinations of Euclidean, Cosine, Mahalanobis, and Jaccard distances across all 5 dimensions on 500 validation queries searching the 62,734-track catalog.
 
 ---
 
-## 3. Data Cleaning & Integrity Audits
+## 2. Dataset Profiling & Cleaning Milestones
 
-### A) Missing Values (Explicit & Implicit)
-* **Explicit `NaN`s:** In the entire 114,000-row dataset, only **one single record** (index `65900`, `track_id: 1kR4gIb7nGxHPI3D2ifs59`) had missing values (`artists`, `album_name`, and `track_name` were null).
-* **Corrupted Durations:** The exact same row was also the only track with `duration_ms == 0`.
-* **Action:** Pruned this corrupted record in `load_tracks()`. Clean baseline: 113,999 rows.
-
-### B) Investigation of Zero-Tempo & Zero-Danceability
-* **Observation:** Exactly 157 tracks had both `tempo == 0` and `danceability == 0`.
-* **Domain Investigation:** 138 of these tracks belonged to the `sleep` genre (white noise, rain sounds, soundscapes) with the rest in unmetered ambient and vocal intro recordings.
-* **Conclusion:** These represent genuine acoustic characteristics of non-pulsed audio, not system errors or missing data.
-
----
-
-## 4. Multi-Layer Duplicate Analysis & Resolution
-
-The dataset exhibited duplicate entries across three distinct dimensions:
-
-```text
-114,000 Raw Tracks
-├── Layer 1: 100% Exact Duplicates (Same track_id & identical genre): 450 rows
-├── Layer 2: Cross-Genre Duplicate Track IDs (Same track in multiple genres): 24,259 rows
-└── Layer 3: Title + Artist Duplicates (Alternate releases / remasters): 32,656 rows
-```
-
-* **Resolution for Layer 1:** Pruned the 450 redundant duplicate rows via `drop_duplicates()`, reducing valid raw rows to **113,549**.
-* **Resolution for Layer 2 (Lossless Aggregation):** Rather than arbitrarily discarding genres or suffering from data leakage, tracks were aggregated by unique `track_id`.
+* **Raw Dataset:** Kaggle (`maharshipandya/-spotify-tracks-dataset`), 114,000 rows × 21 columns (~20 MB), 114 genres.
+* **Corrupted Record Pruned:** Exactly one record had null metadata and `duration_ms == 0` (index `65900`, `track_id: 1kR4gIb7nGxHPI3D2ifs59`). Clean baseline: 113,999 rows.
+* **Ambient Audio Validation:** 157 tracks with `tempo == 0` and `danceability == 0` verified as legitimate unmetered ambient and sleep soundscapes.
+* **Duplicate Track Resolution:**
+  * **Exact Duplicates:** 450 redundant duplicate rows dropped.
+  * **Multi-Genre Aggregation:** 24,259 cross-genre duplicate track IDs aggregated by unique `track_id` into `data/processed/tracks_aggregated.csv` (89,740 tracks; 16,299 multi-genre tracks).
+  * **Title + Artist Duplicates:** Preserved as alternate releases; grouped via `group_id` for leakage prevention.
+* **Feature Engineering (`is_remastered`):** Regex pattern `(?i)\bremaster(?:ed)?\b` identified 1,601 remastered tracks.
 
 ---
 
-## 5. Feature Engineering: `is_remastered`
+## 3. Architecture V1 & Data Split
 
-To capture historical vintage signal and explain mastering dynamic compression (loudness wars) without an explicit release year column:
-* **Detection Mechanism:** Built regex pattern `(?i)\bremaster(?:ed)?\b` applied against `track_name` and `album_name`.
-* **Output:** Engineered categorical binary feature `is_remastered` (`1` or `0`).
-* **Yield:** Identified **1,601 unique remastered tracks** in the deduplicated pool.
-
----
-
-## 6. Lossless Multi-Genre Aggregation Pipeline
-
-Implemented `prepare_aggregated_tracks()` in `src/spotify_recommender/data.py`:
-1. Grouped the dataset by unique `track_id`.
-2. Preserved identical audio features using `first`.
-3. Kept the maximum popularity score across duplicate rows (`max`).
-4. Aggregated all associated genres into a sorted unique list (`genres`) and formatted string (`genres_str`).
-
-### Pipeline Output:
-* **Unique Track Count:** **89,740 unique tracks** (exactly 1 row per physical song).
-* **Multi-Genre Songs:** **16,299 tracks** now retain their complete multi-genre identity (e.g., `['rock', 'alt-rock', 'indie']`).
-* **Stored Processed Dataset:** Exported to `data/processed/tracks_aggregated.csv`.
-* **Data Leakage Prevention:** Completely eliminates sample contamination between Train and Test splits.
+* **Feature Architecture V1:** Decoupled into 5 independent similarity dimensions; filters (`explicit`, `artists`, `is_remastered`) and metadata (`popularity`, `duration_ms`) strictly isolated from similarity calculations.
+* **Group-Aware Multi-Label Stratified Split:**
+  * Train: **62,734 tracks** (70.0%) across 56,843 groups.
+  * Validation: **13,514 tracks** (15.0%) across 12,181 groups.
+  * Test: **13,492 tracks** (15.0%) across 12,181 groups.
+  * Zero group leakage; all 114 genres present in all splits with mean deviation $<0.07\%$.
+  * Artifacts: `data/processed/split_assignments.csv` and `data/processed/split_genre_distribution.csv`.
 
 ---
 
-## 7. Comprehensive Domain & Range Validation
+## 4. Step 1: Leakage-Free Preprocessing Pipeline
 
-All 89,740 unique tracks were evaluated against official Spotify Web API specifications:
-
-| Feature | Standard Allowed Range | Dataset Range | Validation Status |
-| :--- | :---: | :---: | :---: |
-| `popularity` | $[0, 100]$ | $0$ to $100$ (median: $33.0$) | Pass |
-| `duration_ms` | $> 0$ | $8,586$ to $5,237,295$ ms | Pass |
-| `danceability` | $[0.0, 1.0]$ | $0.0$ to $0.985$ | Pass |
-| `energy` | $[0.0, 1.0]$ | $0.0$ to $1.0$ | Pass |
-| `loudness` | Typically $[-60, 0]$ dB | $-49.53$ to $+4.53$ dB | Pass (68 heavily limited/clipped modern EDM/Funk tracks) |
-| `speechiness` | $[0.0, 1.0]$ | $0.0$ to $0.965$ | Pass |
-| `acousticness` | $[0.0, 1.0]$ | $0.0$ to $0.996$ | Pass |
-| `instrumentalness` | $[0.0, 1.0]$ | $0.0$ to $1.0$ | Pass |
-| `liveness` | $[0.0, 1.0]$ | $0.0$ to $1.0$ | Pass |
-| `valence` | $[0.0, 1.0]$ | $0.0$ to $0.995$ | Pass |
-| `tempo` | $\ge 0$ | $0.0$ to $243.37$ BPM | Pass |
-| `key` | $[0, 11]$ | $0$ to $11$ (12 pitch classes) | Pass |
-| `mode` | $\{0, 1\}$ | $\{0, 1\}$ (Major / Minor) | Pass |
-| `explicit` | $\{0, 1\}$ | $\{0, 1\}$ | Pass |
-| `is_remastered` | $\{0, 1\}$ | $\{0, 1\}$ | Pass |
-| `track_id` | 22 alphanumeric chars | Exactly 22 chars for 100% of tracks | Pass |
-| `time_signature` | Typically $3$ to $5$ | $0$ to $5$ (162 unmetered ambient tracks with $0$) | Pass |
+Implemented in `src/spotify_recommender/preprocessing.py` and serialized to `models/dimension_preprocessor.joblib`:
+* **Zero Leakage Rule:** Scalers (`StandardScaler`), encoders (`OneHotEncoder`), and vocabularies (`MultiLabelBinarizer`) are fitted **strictly on the 62,734 training tracks**.
+* **Mood ($\mathbb{R}^3$):** `energy`, `loudness`, `valence` standardized to zero mean, unit variance.
+* **Acoustic ($\mathbb{R}^4$):** `acousticness`, `instrumentalness`, `liveness`, `speechiness` standardized to balance skewed distributions.
+* **Rhythm ($\mathbb{R}^7$):** Standardized `tempo` and `danceability` + one-hot encoded `time_signature` ($\{0, 1, 3, 4, 5\}$).
+* **Harmonic ($\mathbb{R}^3$):** Continuous projection onto the **Circle of Fifths**:
+  $$\text{fifths\_pos} = (7 \times \text{key}) \pmod{12}, \quad (x, y) = (\cos\theta, \sin\theta), \quad \text{mode\_norm} = 2 \times \text{mode} - 1.0$$
+* **Genre ($\mathbb{R}^{114}$):** Multi-hot binary vector over 114 training genre classes.
+* **Report:** Full technical writeup in `reports/step1_dimension_preprocessing_report.md`.
 
 ---
 
-## 8. Feature Importance Analysis (Empirical Evidence)
+## 5. Step 2: KNN & Distance Metrics Benchmarking
 
-A 100-tree Random Forest Classifier was trained across 114 genres to extract Gini feature importances. Categorical one-hot encoded dummy variables were aggregated back to their parent features:
+Implemented in `src/spotify_recommender/knn_engine.py` and `src/spotify_recommender/benchmark_knn.py`:
+* **Evaluation Setup:** 500 stratified Validation queries evaluated across all 62,734 Train candidate tracks.
+* **Key Results:**
 
-```text
-Feature Importance Ranking:
-1.  duration_ms       :  9.75%
-2.  acousticness      :  9.50%
-3.  danceability      :  9.20%
-4.  valence           :  9.02%
-5.  speechiness       :  9.01%
-6.  tempo             :  8.93%
-7.  loudness          :  8.68%
-8.  energy            :  8.44%
-9.  key (12 pitches)  :  7.89%
-10. instrumentalness  :  7.49%
-11. liveness          :  7.31%
-12. mode              :  2.07%
-13. time_signature    :  1.37%
-14. explicit          :  0.88%
-15. is_remastered     :  0.45%
-```
+| Dimension | Metric | Genre Match @10 (%) | Mean Similarity | Score Std @10 | Latency (ms/query) | Status / Verdict |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Mood** | Mahalanobis | **5.84%** | 0.918 | **0.0182** | **0.039 ms** | **Best:** Eliminates loudness-energy collinearity ($r=0.76$). |
+| **Mood** | Euclidean | 5.76% | 0.930 | 0.0156 | 0.041 ms | Good baseline. |
+| **Mood** | Cosine | 4.32% | 1.000 | 0.0001 | 0.494 ms | Suboptimal: Angular saturation (flat scores). |
+| **Acoustic** | Cosine | **6.62%** | 0.999 | 0.0006 | 0.447 ms | Strong timbre balance. |
+| **Acoustic** | Euclidean | 6.22% | 0.913 | **0.0164** | **0.037 ms** | Excellent dynamic range. |
+| **Acoustic** | Mahalanobis | 6.40% | 0.912 | 0.0165 | 0.036 ms | Stable decorrelation. |
+| **Rhythm** | Euclidean | 5.16% | 0.976 | **0.0082** | **0.035 ms** | **Best:** Direct BPM proximity and meter match. |
+| **Rhythm** | Cosine | 5.28% | 1.000 | 0.0001 | 0.414 ms | Angular saturation. |
+| **Harmonic** | Euclidean | 1.94% | 1.000 | 0.0000 | **0.058 ms** | Discrete degeneracy: ~2,600 identical tracks per query. Must be combined with other signals. |
+| **Genre** | Cosine | **100.0%** | **0.995** | 0.0029 | **0.421 ms** | **Best:** 100% precision, 2.5x faster than Jaccard. |
+| **Genre** | Jaccard | **100.0%** | 0.991 | **0.0051** | 1.063 ms | Valid set overlap metric. |
 
-* **Visual Plot:** Generated at `reports/feature_importance.png`.
-* **Full Documentation:** Documented at `reports/feature_importance.md`.
-* **Verdict:** The top 11 features exhibit an extraordinarily balanced contribution ($7.3\% - 9.75\%$). No feature has near-zero importance. **Retaining all 15 features is optimal** for leaf proximity resolution.
+* **Report:** Full technical writeup in `reports/step2_knn_metric_benchmark_report.md`.
 
 ---
 
-## 9. Codebase Modernization & Clean Code Compliance
+## 6. Test Suite & Code Quality Status
 
-* **Unified Language:** 100% of code, comments, docstrings (PEP 257), and error messages standardized to English.
-* **CLI Additions:** Added `prepare` command and enriched `inspect` command in `src/spotify_recommender/cli.py`.
-* **Makefile Integration:** Added `prepare` and `inspect` recipes.
-* **Git Hygiene:** Cleaned `.gitignore` so analytical reports in `reports/` are tracked while raw data and binaries remain safely ignored.
-* **Test Automation:** Added automated unit tests covering remaster detection, multi-genre aggregation, and feature frame isolation in `tests/test_features.py` (all tests passing).
+* Automated tests: **37 passing unit tests** across 5 test modules (`tests/test_feature_schema.py`, `tests/test_features.py`, `tests/test_normalization.py`, `tests/test_preprocessing.py`, `tests/test_knn_engine.py`).
+* Execution time: $\approx 3.1$ seconds.
+* Zero regressions.
 
 ---
 
-## 10. Next Milestone Roadmap
+## 7. Next Steps on Project Roadmap
 
-1. **Model Training & Artifact Generation:**
-   * Fit full Random Forest model on the aggregated dataset.
-   * Extract and serialize the leaf indices matrix to `models/random_forest_recommender.joblib`.
-   * Record holdout classification metrics (Accuracy, Macro-F1).
-2. **Unsupervised Baseline (Nearest Neighbors / Cosine Distance):**
-   * Implement a standard TF/Cosine or Euclidean KNN baseline on standardized audio features for comparative evaluation.
-3. **Inference & Recommendation Quality Audits:**
-   * Run end-to-end recommendation queries across diverse genre seed tracks.
-   * Assess recommendation relevance, diversity, and consistency.
+| Step | Activity | Target Deliverable | Status |
+| :---: | :--- | :--- | :---: |
+| 1 | Dimension-specific preprocessing pipeline | `preprocessing.py`, `step1_report.md` | **Complete** |
+| 2 | KNN & Distance metrics benchmarking | `knn_engine.py`, `step2_report.md` | **Complete** |
+| 3 | K-Means clustering evaluation (candidate filtering) | `kmeans_engine.py`, `step3_report.md` | **Next Up** |
+| 4 | DBSCAN / HDBSCAN density clustering evaluation | `density_engine.py`, `step4_report.md` | Planned |
+| 5 | Multi-aspect weighted combiner & inference engine | `recommender_v2.py` | Planned |
+| 6 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | Planned |
+| 7 | Final evaluation on Test split | Comprehensive benchmark | Planned |

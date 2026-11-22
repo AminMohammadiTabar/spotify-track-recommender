@@ -2,10 +2,18 @@ import argparse
 import json
 from pathlib import Path
 import pandas as pd
-from .config import MODEL_PATH, PROCESSED_DATA_PATH, PROCESSED_NORMALIZED_PATH, RAW_DATA_PATH
+from .config import (
+    MODEL_PATH,
+    PREPROCESSOR_PATH,
+    PROCESSED_DATA_PATH,
+    PROCESSED_NORMALIZED_PATH,
+    RAW_DATA_PATH,
+    SPLIT_ASSIGNMENTS_PATH,
+)
 from .data import download_dataset, load_tracks, prepare_aggregated_tracks
 from .model import train_and_save
 from .normalization import normalize_file
+from .preprocessing import fit_and_save_preprocessor
 from .recommender import recommend_by_track_id
 
 
@@ -45,6 +53,14 @@ def build_parser() -> argparse.ArgumentParser:
         "inspect", help="Print a quick dataset summary"
     )
     inspect_parser.add_argument("--data", default=str(RAW_DATA_PATH))
+
+    preprocess_parser = subparsers.add_parser(
+        "preprocess",
+        help="Fit leakage-free DimensionPreprocessor on Train split and serialize",
+    )
+    preprocess_parser.add_argument("--normalized", default=str(PROCESSED_NORMALIZED_PATH))
+    preprocess_parser.add_argument("--splits", default=str(SPLIT_ASSIGNMENTS_PATH))
+    preprocess_parser.add_argument("--output", default=str(PREPROCESSOR_PATH))
 
     return parser
 
@@ -96,6 +112,9 @@ def main() -> None:
         print("Unique track IDs:", int(agg["track_id"].nunique()))
         print("Multi-genre tracks count:", int((agg["genres"].apply(len) > 1).sum()))
         print("Remastered tracks count:", int(agg["is_remastered"].sum()))
+
+    elif args.command == "preprocess":
+        fit_and_save_preprocessor(args.normalized, args.splits, args.output)
 
 
 if __name__ == "__main__":

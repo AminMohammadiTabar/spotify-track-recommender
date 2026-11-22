@@ -16,10 +16,12 @@ RAW_DATA_PATH = _resolve_raw_data_path()
 
 MODEL_DIR = PROJECT_ROOT / "models"
 MODEL_PATH = MODEL_DIR / "random_forest_recommender.joblib"
+PREPROCESSOR_PATH = MODEL_DIR / "dimension_preprocessor.joblib"
 
 PROCESSED_DATA_DIR = PROJECT_ROOT / "data" / "processed"
 PROCESSED_DATA_PATH = PROCESSED_DATA_DIR / "tracks_aggregated.csv"
 PROCESSED_NORMALIZED_PATH = PROCESSED_DATA_DIR / "tracks_normalized.csv"
+SPLIT_ASSIGNMENTS_PATH = PROCESSED_DATA_DIR / "split_assignments.csv"
 
 # Continuous audio features
 NUMERIC_FEATURES = [
