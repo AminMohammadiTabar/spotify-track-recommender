@@ -1,9 +1,10 @@
 # Spotify Track Recommender — Project Progress & Engineering Report
 
 **Date:** November 2026  
-**Status:** Step 1 (Preprocessing) & Step 2 (KNN & Distance Metrics) Complete  
+**Status:** Step 1 (Preprocessing), Step 2 (KNN & Distance Metrics) & Production Packaging (v0.2.0) Complete  
 **Artifact Location:** `reports/project_progress_report.md`  
 **Test Suite:** 37 automated tests passing (`pytest`)  
+**Package Version:** `0.2.0`  
 
 ---
 
@@ -11,7 +12,7 @@
 
 This report documents the ongoing engineering progress of the **Spotify Track Recommender** project. 
 
-The system provides top-$k$ similar music recommendations across five independent, user-controllable similarity dimensions (**Mood**, **Acoustic**, **Rhythm**, **Harmonic**, **Genre**). The project follows strict machine learning best practices: zero data leakage, group-aware multi-label stratified data splitting, dimension-specific feature transformations, and empirical benchmarking of similarity algorithms.
+The system provides top-$k$ similar music recommendations across five independent, user-controllable similarity dimensions (**Mood**, **Acoustic**, **Rhythm**, **Harmonic**, **Genre**). The project follows strict machine learning best practices: zero data leakage, group-aware multi-label stratified data splitting, dimension-specific feature transformations, empirical benchmarking of similarity algorithms, and production-grade Python package modularity.
 
 Milestones completed to date:
 1. **Data Cleaning & Multi-Genre Aggregation:** Pruned corrupted rows, resolved 3-layer duplicate tracks, and aggregated multi-genre songs losslessly (89,740 unique physical tracks).
@@ -19,6 +20,7 @@ Milestones completed to date:
 3. **Feature Architecture V1 & Leakage-Free Split:** 5 independent dimensions, filter/metadata isolation, and a 70/15/15 group-aware stratified split over 81,205 song groups with 0% group leakage.
 4. **Step 1 (Leakage-Free Dimension Preprocessing):** Built `DimensionPreprocessor` fitted strictly on Train (62,734 tracks) with harmonic Circle of Fifths projection and multi-hot genre binarization.
 5. **Step 2 (KNN & Distance Metrics Benchmarking):** Evaluated mathematically valid combinations of Euclidean, Cosine, Mahalanobis, and Jaccard distances across all 5 dimensions on 500 validation queries searching the 62,734-track catalog.
+6. **Standard Production Packaging (v0.2.0):** Modularized code into domain-focused subpackages (`data`, `features`, `engines`, `benchmarks`), registered standard console script `spotify-recommender`, exposed top-level public API, and maintained complete backward-compatibility shims.
 
 ---
 
@@ -49,7 +51,7 @@ Milestones completed to date:
 
 ## 4. Step 1: Leakage-Free Preprocessing Pipeline
 
-Implemented in `src/spotify_recommender/preprocessing.py` and serialized to `models/dimension_preprocessor.joblib`:
+Implemented in `src/spotify_recommender/features/preprocessing.py` and serialized to `models/dimension_preprocessor.joblib`:
 * **Zero Leakage Rule:** Scalers (`StandardScaler`), encoders (`OneHotEncoder`), and vocabularies (`MultiLabelBinarizer`) are fitted **strictly on the 62,734 training tracks**.
 * **Mood ($\mathbb{R}^3$):** `energy`, `loudness`, `valence` standardized to zero mean, unit variance.
 * **Acoustic ($\mathbb{R}^4$):** `acousticness`, `instrumentalness`, `liveness`, `speechiness` standardized to balance skewed distributions.
@@ -63,7 +65,7 @@ Implemented in `src/spotify_recommender/preprocessing.py` and serialized to `mod
 
 ## 5. Step 2: KNN & Distance Metrics Benchmarking
 
-Implemented in `src/spotify_recommender/knn_engine.py` and `src/spotify_recommender/benchmark_knn.py`:
+Implemented in `src/spotify_recommender/engines/knn.py` and `src/spotify_recommender/benchmarks/knn.py`:
 * **Evaluation Setup:** 500 stratified Validation queries evaluated across all 62,734 Train candidate tracks.
 * **Key Results:**
 
@@ -85,22 +87,37 @@ Implemented in `src/spotify_recommender/knn_engine.py` and `src/spotify_recommen
 
 ---
 
-## 6. Test Suite & Code Quality Status
+## 6. Standard Production Packaging (Version 0.2.0)
 
-* Automated tests: **37 passing unit tests** across 5 test modules (`tests/test_feature_schema.py`, `tests/test_features.py`, `tests/test_normalization.py`, `tests/test_preprocessing.py`, `tests/test_knn_engine.py`).
-* Execution time: $\approx 3.1$ seconds.
+To transition from experimental scripts to a modular software product, the codebase was structured into domain subpackages:
+* `spotify_recommender.data`: Ingestion, text normalization, and stratified splitting.
+* `spotify_recommender.features`: Schemas, Circle of Fifths projection, and zero-leakage preprocessing.
+* `spotify_recommender.engines`: Dimension-specific neighbor indexing across 4 metrics.
+* `spotify_recommender.benchmarks`: Empirical evaluation runners.
+* **Top-Level Public API:** `from spotify_recommender import DimensionPreprocessor, DimensionKNNEngine, ...`
+* **Zero Breakage:** Deprecated module aliases retained for seamless backward compatibility.
+* **Console Entrypoint:** Standard executable `spotify-recommender` registered via `pyproject.toml`.
+* **Makefile Integration:** `install`, `split`, `preprocess`, `benchmark`, `test`, `clean`.
+
+---
+
+## 7. Test Suite & Code Quality Status
+
+* Automated tests: **37 passing unit tests** across 6 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`).
+* Execution time: $\approx 5.3$ seconds.
 * Zero regressions.
 
 ---
 
-## 7. Next Steps on Project Roadmap
+## 8. Next Steps on Project Roadmap
 
 | Step | Activity | Target Deliverable | Status |
 | :---: | :--- | :--- | :---: |
-| 1 | Dimension-specific preprocessing pipeline | `preprocessing.py`, `step1_report.md` | **Complete** |
-| 2 | KNN & Distance metrics benchmarking | `knn_engine.py`, `step2_report.md` | **Complete** |
-| 3 | K-Means clustering evaluation (candidate filtering) | `kmeans_engine.py`, `step3_report.md` | **Next Up** |
-| 4 | DBSCAN / HDBSCAN density clustering evaluation | `density_engine.py`, `step4_report.md` | Planned |
-| 5 | Multi-aspect weighted combiner & inference engine | `recommender_v2.py` | Planned |
+| 1 | Dimension-specific preprocessing pipeline | `features/preprocessing.py`, `step1_report.md` | **Complete** |
+| 2 | KNN & Distance metrics benchmarking | `engines/knn.py`, `step2_report.md` | **Complete** |
+| — | Modular production packaging (v0.2.0) | `pyproject.toml`, subpackages, CLI script | **Complete** |
+| 3 | K-Means clustering evaluation (candidate filtering) | `engines/kmeans.py`, `step3_report.md` | **Next Up** |
+| 4 | DBSCAN / HDBSCAN density clustering evaluation | `engines/density.py`, `step4_report.md` | Planned |
+| 5 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | Planned |
 | 6 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | Planned |
 | 7 | Final evaluation on Test split | Comprehensive benchmark | Planned |

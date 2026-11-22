@@ -1,13 +1,13 @@
-import pandas as pd
+"""Legacy feature frame builder for initial Random Forest baseline."""
 
-from .config import CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_FEATURES
+import pandas as pd
+from ..config import CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_FEATURES
 
 
 def build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     """Return model inputs only; never include IDs, names, or target genre."""
     df_copy = df.copy()
 
-    # Automatically compute is_remastered if not already present
     if "is_remastered" not in df_copy.columns:
         if "track_name" in df_copy.columns and "album_name" in df_copy.columns:
             remaster_pattern = r"(?i)\bremaster(?:ed)?\b"
@@ -26,7 +26,6 @@ def build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     for column in NUMERIC_FEATURES:
         X[column] = pd.to_numeric(X[column], errors="coerce")
 
-    # Keep categorical values categorical. The imputer/encoder handles nulls.
     for column in CATEGORICAL_FEATURES:
         X[column] = X[column].astype("object")
 

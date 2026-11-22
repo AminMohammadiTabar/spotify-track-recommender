@@ -12,35 +12,50 @@ A similarity-based music recommendation system using the **Spotify Tracks Datase
 spotify_track_recommender/
 ├── data/
 │   ├── raw/                 # Raw Kaggle CSV dataset (ignored in Git)
-│   └── processed/           # Processed datasets (ignored in Git)
+│   └── processed/           # Processed datasets (tracked in Git)
 │       ├── tracks_aggregated.csv  # Lossless multi-genre aggregated tracks
-│       └── tracks_normalized.csv  # Text-normalized catalog with version tags
-├── models/                  # Serialized models and leaf indices (ignored in Git)
+│       ├── tracks_normalized.csv  # Text-normalized catalog with version tags
+│       ├── split_assignments.csv  # Group-aware stratified split assignments
+│       └── split_genre_distribution.csv  # Genre balance verification report
+├── models/                  # Serialized preprocessors and models (ignored in Git)
 ├── notebooks/
 │   └── 01_eda_template.ipynb
 ├── reports/                 # Analysis reports and figures (tracked in Git)
-│   ├── duplicate_track_feature_analysis.md  # Deep dive on title+artist duplicates
-│   ├── feature_importance.md                # RF Gini feature importance ranking
-│   ├── feature_importance.png               # Visual plot of feature importances
-│   ├── project_progress_report.md           # Engineering progress & milestone report
-│   └── similarity_architecture_and_split_report.md  # Similarity dimensions & leakage-safe split
+│   ├── duplicate_track_feature_analysis.md      # Deep dive on title+artist duplicates
+│   ├── feature_importance.md                    # RF Gini feature importance ranking
+│   ├── feature_importance.png                   # Visual plot of feature importances
+│   ├── similarity_architecture_and_split_report.md  # V1 similarity architecture & data split
+│   ├── step1_dimension_preprocessing_report.md  # Zero-leakage dimension preprocessing report
+│   ├── step2_knn_metric_benchmark_report.md     # KNN & distance metrics benchmark report
+│   └── project_progress_report.md               # Milestone tracking & executive summary
 ├── src/
 │   └── spotify_recommender/
-│       ├── __init__.py
-│       ├── config.py        # Configuration, paths, and feature definitions
-│       ├── data.py          # Data downloading, cleaning, and multi-genre aggregation
-│       ├── features.py      # Feature engineering and input validation
-│       ├── normalization.py # NFKC unicode, casefold, genre deduplication, version tagging
-│       ├── feature_schema.py # Similarity dimensions, filters, and metadata (V1 architecture)
-│       ├── split.py         # Group-aware multi-label stratified train/validation/test split
-│       ├── model.py         # Pipeline setup and Random Forest leaf extraction
-│       ├── recommender.py   # Similarity inference and recommendation engine
-│       └── cli.py           # Command-Line Interface
+│       ├── __init__.py      # Package entry & public API exports
+│       ├── config.py        # Project root, paths, and global configurations
+│       ├── cli.py           # Unified Command-Line Interface
+│       ├── data/            # Data ingestion, normalization, and splitting
+│       │   ├── __init__.py
+│       │   ├── loader.py         # Download, load, and lossless aggregation
+│       │   ├── normalization.py  # NFKC text normalization & version tag extraction
+│       │   └── split.py          # Group-aware multi-label stratified split
+│       ├── features/        # Feature schemas & dimension transformers
+│       │   ├── __init__.py
+│       │   ├── schema.py         # V1 dimensions, feature kinds, filters & metadata
+│       │   ├── preprocessing.py  # Zero-leakage DimensionPreprocessor & Circle of Fifths
+│       │   └── legacy.py         # Legacy baseline feature builders
+│       ├── engines/         # Similarity & recommendation engines
+│       │   ├── __init__.py
+│       │   └── knn.py            # DimensionKNNEngine (Euclidean, Cosine, Mahalanobis, Jaccard)
+│       └── benchmarks/      # Empirical evaluation & benchmarking
+│           ├── __init__.py
+│           └── knn.py            # Comprehensive KNN benchmark across valid combinations
 ├── tests/
-│   ├── test_features.py     # Unit tests for feature extraction and aggregation
-│   ├── test_normalization.py# Unit tests for text normalization and metadata preservation
-│   ├── test_feature_schema.py # Unit tests for the feature architecture rules
-│   └── test_split.py        # Unit tests for leakage-free stratified splitting
+│   ├── test_feature_schema.py    # Unit tests for feature architecture rules
+│   ├── test_features.py          # Unit tests for feature extraction and aggregation
+│   ├── test_normalization.py     # Unit tests for text normalization & version tags
+│   ├── test_split.py             # Unit tests for leakage-free stratified splitting
+│   ├── test_preprocessing.py     # Unit tests for dimension preprocessor & Circle of Fifths
+│   └── test_knn_engine.py        # Unit tests for multi-metric KNN engines
 ├── .gitignore
 ├── Makefile
 ├── pyproject.toml
