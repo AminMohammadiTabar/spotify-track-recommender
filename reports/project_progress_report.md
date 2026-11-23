@@ -1,7 +1,7 @@
 # Spotify Track Recommender — Project Progress & Engineering Report
 
 **Date:** November 2026  
-**Status:** Step 1 (Preprocessing), Step 2 (KNN), Step 3 (K-Means), Step 4 (Density Clustering) & Packaging Complete  
+**Status:** Algorithmic Exploration & Evaluation Phase (Steps 1–5) & Packaging Complete  
 **Artifact Location:** `reports/project_progress_report.md`  
 **Test Suite:** 48 automated tests passing (`pytest`)  
 **Package Version:** `0.2.0`  
@@ -22,7 +22,8 @@ Milestones completed to date:
 5. **Step 2 (KNN & Distance Metrics Benchmarking):** Evaluated mathematically valid combinations of Euclidean, Cosine, Mahalanobis, and Jaccard distances across all 5 dimensions on 500 validation queries searching the 62,734-track catalog.
 6. **Step 3 (K-Means Clustering & Candidate Pruning Evaluation):** Implemented `KMeansRecommenderEngine` and evaluated two-stage candidate retrieval across $K \in [10, 25, 50, 100]$ and probe depths $M \in [1, 2, 3]$. Quantified the cluster boundary penalty, inertia elbow curve, cluster size distribution, and multi-probe recovery.
 7. **Step 4 (Density-Based Clustering Evaluation — DBSCAN & HDBSCAN):** Implemented `DensityClusteringEngine` and benchmarked density clustering across multiple epsilon and min_cluster_size values against Exact KNN ground truth. Formally identified the 3 fundamental failure modes (Supercluster Chaining, Noise Cold-Start Dilemma, Extreme Skew) and determined the architectural placement.
-8. **Standard Production Packaging (v0.2.0):** Modularized code into domain-focused subpackages (`data`, `features`, `engines`, `benchmarks`), registered standard console script `spotify-recommender`, exposed top-level public API, and maintained complete backward-compatibility shims.
+8. **Step 5 (Final Engine Comparison & Selection):** Formulated the head-to-head decision matrix across the 4 core criteria (Genre Consistency, Dimension Fidelity, Catalog Coverage & Cluster Balance, Latency). Established Multi-Metric Exact BLAS KNN as the primary V1 engine and Multi-Probe K-Means ($K=50, M=2$) as the scaling path.
+9. **Standard Production Packaging (v0.2.0):** Modularized code into domain-focused subpackages (`data`, `features`, `engines`, `benchmarks`), registered standard console script `spotify-recommender`, exposed top-level public API, and maintained complete backward-compatibility shims.
 
 ---
 
@@ -113,7 +114,22 @@ Implemented in `src/spotify_recommender/engines/density.py` and benchmarked in `
 
 ---
 
-## 8. Standard Production Packaging (Version 0.2.0)
+## 8. Step 5: Final Multi-Criteria Comparison & Engine Selection
+
+Detailed synthesis in `reports/step5_final_engine_comparison_report.md`:
+* **Evaluation Matrix Across the 4 Core Engineering Criteria:**
+  1. **Genre Consistency @ 10:** 100.0% match in Genre dimension (Cosine/Jaccard); 5.2%–6.6% in audio dimensions, confirming desirable dimension orthogonality.
+  2. **Dimension Fidelity (Recall@10 vs Exact KNN):** Exact KNN is the 100% gold standard; Two-Stage K-Means ($M=2$) recovers 91.96% recall (and $M=3$ reaches 96.46%); DBSCAN/HDBSCAN nominal recall is distorted by supercluster collapse.
+  3. **Catalog Coverage & Cluster Balance:** Exact KNN and K-Means achieve 100% catalog coverage; DBSCAN tight loses 48.2% to noise while loose collapses 80.8%–98.4% into a single supercluster (Max/Min ratio $>1,000\times$).
+  4. **Latency:** Vectorized NumPy BLAS KNN executes in **0.035 – 0.421 ms**, outperforming two-stage K-Means (0.69 – 0.81 ms) and density projection (2.1 – 2.8 ms) at 62k catalog scale.
+* **Architectural Decisions:**
+  * **Primary V1 Engine ($\le 100\text{k}$ tracks):** **Multi-Metric Exact BLAS KNN** (Mahalanobis for Mood, Cosine for Genre, Euclidean for Acoustic/Rhythm/Harmonic).
+  * **Scalability Tier ($> 1\text{M}$ tracks):** **Two-Stage Multi-Probe K-Means ($K=50, M=2$)** (prunes 96% search space with 92% recall recovery).
+  * **Density Role:** Restricted exclusively to exploratory anomaly detection (EDA).
+
+---
+
+## 9. Standard Production Packaging (Version 0.2.0)
 
 The codebase follows professional modular architecture:
 * `spotify_recommender.data`: Ingestion, text normalization, and stratified splitting.
@@ -127,7 +143,7 @@ The codebase follows professional modular architecture:
 
 ---
 
-## 9. Test Suite & Code Quality Status
+## 10. Test Suite & Code Quality Status
 
 * Automated tests: **48 passing unit tests** across 8 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`, `test_kmeans_engine.py`, `test_density_engine.py`).
 * Execution time: $\approx 6.1$ seconds.
@@ -135,7 +151,7 @@ The codebase follows professional modular architecture:
 
 ---
 
-## 10. Next Steps on Project Roadmap
+## 11. Next Steps on Project Roadmap
 
 | Step | Activity | Target Deliverable | Status |
 | :---: | :--- | :--- | :---: |
@@ -144,6 +160,7 @@ The codebase follows professional modular architecture:
 | — | Modular production packaging (v0.2.0) | `pyproject.toml`, subpackages, CLI script | **Complete** |
 | 3 | K-Means clustering evaluation (candidate filtering) | `engines/kmeans.py`, `step3_report.md` | **Complete** |
 | 4 | DBSCAN / HDBSCAN density clustering evaluation | `engines/density.py`, `step4_report.md` | **Complete** |
-| 5 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | **Next Up** |
-| 6 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | Planned |
-| 7 | Final evaluation on Test split | Comprehensive benchmark | Planned |
+| 5 | Final comparison table & best engine selection | `step5_final_comparison_report.md` | **Complete** |
+| 6 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | **Next Up** |
+| 7 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | Planned |
+| 8 | Final evaluation on holdout Test split | Comprehensive benchmark | Planned |
