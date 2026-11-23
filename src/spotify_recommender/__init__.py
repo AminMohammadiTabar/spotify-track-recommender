@@ -17,6 +17,7 @@ from .features import (
 )
 from .engines import (
     DimensionKNNEngine,
+    KMeansRecommenderEngine,
 )
 
 __all__ = [
@@ -30,4 +31,5 @@ __all__ = [
     "SIMILARITY_DIMENSIONS",
     "DimensionPreprocessor",
     "DimensionKNNEngine",
+    "KMeansRecommenderEngine",
 ]
