@@ -18,6 +18,7 @@ from .features import (
 from .engines import (
     DimensionKNNEngine,
     KMeansRecommenderEngine,
+    DensityClusteringEngine,
 )
 
 __all__ = [
@@ -32,4 +33,5 @@ __all__ = [
     "DimensionPreprocessor",
     "DimensionKNNEngine",
     "KMeansRecommenderEngine",
+    "DensityClusteringEngine",
 ]

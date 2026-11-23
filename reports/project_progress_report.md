@@ -1,9 +1,9 @@
 # Spotify Track Recommender — Project Progress & Engineering Report
 
 **Date:** November 2026  
-**Status:** Step 1 (Preprocessing), Step 2 (KNN & Distance Metrics), Step 3 (K-Means Evaluation) & Packaging Complete  
+**Status:** Step 1 (Preprocessing), Step 2 (KNN), Step 3 (K-Means), Step 4 (Density Clustering) & Packaging Complete  
 **Artifact Location:** `reports/project_progress_report.md`  
-**Test Suite:** 43 automated tests passing (`pytest`)  
+**Test Suite:** 48 automated tests passing (`pytest`)  
 **Package Version:** `0.2.0`  
 
 ---
@@ -21,7 +21,8 @@ Milestones completed to date:
 4. **Step 1 (Leakage-Free Dimension Preprocessing):** Built `DimensionPreprocessor` fitted strictly on Train (62,734 tracks) with harmonic Circle of Fifths projection and multi-hot genre binarization.
 5. **Step 2 (KNN & Distance Metrics Benchmarking):** Evaluated mathematically valid combinations of Euclidean, Cosine, Mahalanobis, and Jaccard distances across all 5 dimensions on 500 validation queries searching the 62,734-track catalog.
 6. **Step 3 (K-Means Clustering & Candidate Pruning Evaluation):** Implemented `KMeansRecommenderEngine` and evaluated two-stage candidate retrieval across $K \in [10, 25, 50, 100]$ and probe depths $M \in [1, 2, 3]$. Quantified the cluster boundary penalty, inertia elbow curve, cluster size distribution, and multi-probe recovery.
-7. **Standard Production Packaging (v0.2.0):** Modularized code into domain-focused subpackages (`data`, `features`, `engines`, `benchmarks`), registered standard console script `spotify-recommender`, exposed top-level public API, and maintained complete backward-compatibility shims.
+7. **Step 4 (Density-Based Clustering Evaluation — DBSCAN & HDBSCAN):** Implemented `DensityClusteringEngine` and benchmarked density clustering across multiple epsilon and min_cluster_size values against Exact KNN ground truth. Formally identified the 3 fundamental failure modes (Supercluster Chaining, Noise Cold-Start Dilemma, Extreme Skew) and determined the architectural placement.
+8. **Standard Production Packaging (v0.2.0):** Modularized code into domain-focused subpackages (`data`, `features`, `engines`, `benchmarks`), registered standard console script `spotify-recommender`, exposed top-level public API, and maintained complete backward-compatibility shims.
 
 ---
 
@@ -97,29 +98,44 @@ Implemented in `src/spotify_recommender/engines/kmeans.py` and `src/spotify_reco
 
 ---
 
-## 7. Standard Production Packaging (Version 0.2.0)
+## 7. Step 4: Density-Based Clustering (DBSCAN & HDBSCAN) Evaluation
+
+Implemented in `src/spotify_recommender/engines/density.py` and benchmarked in `src/spotify_recommender/benchmarks/density.py`:
+* **Research Goal:** Investigate whether non-parametric density clustering (DBSCAN / HDBSCAN) can partition continuous music feature space or effectively generate candidate pools.
+* **Empirical Findings:**
+  * **DBSCAN ($\epsilon=0.8$):** Creates 18 small clusters, but **48.2% of songs are discarded as Noise (-1)** and 42.4% of queries have no valid cluster and must fall back to global search.
+  * **DBSCAN ($\epsilon \ge 1.2$):** Forms a massive **Supercluster / Giant Component** containing **80.8% to 98.1% of the entire catalog**, completely defeating candidate pruning.
+  * **HDBSCAN ($min\_size \in [25, 50, 100]$):** Consistently condenses into just 2 clusters where **98.4% of tracks belong to cluster 0** ($Max/Min\text{ ratio} = 126.2\times$).
+* **Architectural Decision:**
+  * **Rejected for Candidate Generation:** Music audio features form a continuous topological manifold rather than disjoint density islands. Density clustering either drops half the catalog (high noise) or merges everything into a giant supercluster (no candidate pruning).
+  * **Retained for Outlier Detection:** Useful as an Exploratory Data Analysis (EDA) anomaly detector for discovering obscure/ambient tracks.
+* **Report:** Full technical writeup in `reports/step4_density_clustering_report.md`.
+
+---
+
+## 8. Standard Production Packaging (Version 0.2.0)
 
 The codebase follows professional modular architecture:
 * `spotify_recommender.data`: Ingestion, text normalization, and stratified splitting.
 * `spotify_recommender.features`: Schemas, Circle of Fifths projection, and zero-leakage preprocessing.
-* `spotify_recommender.engines`: Multi-metric KNN (`knn.py`) and Two-stage K-Means (`kmeans.py`).
-* `spotify_recommender.benchmarks`: KNN benchmark (`knn.py`) and K-Means benchmark (`kmeans.py`).
-* **Top-Level Public API:** `from spotify_recommender import DimensionPreprocessor, DimensionKNNEngine, KMeansRecommenderEngine, ...`
+* `spotify_recommender.engines`: Multi-metric KNN (`knn.py`), Two-stage K-Means (`kmeans.py`), and Density Clustering (`density.py`).
+* `spotify_recommender.benchmarks`: KNN benchmark (`knn.py`), K-Means benchmark (`kmeans.py`), and Density benchmark (`density.py`).
+* **Top-Level Public API:** `from spotify_recommender import DimensionPreprocessor, DimensionKNNEngine, KMeansRecommenderEngine, DensityClusteringEngine, ...`
 * **Zero Breakage:** Deprecated module aliases retained for seamless backward compatibility.
 * **Console Entrypoint:** Standard executable `spotify-recommender` registered via `pyproject.toml`.
 * **Makefile Integration:** `install`, `split`, `preprocess`, `benchmark`, `test`, `clean`.
 
 ---
 
-## 8. Test Suite & Code Quality Status
+## 9. Test Suite & Code Quality Status
 
-* Automated tests: **43 passing unit tests** across 7 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`, `test_kmeans_engine.py`).
-* Execution time: $\approx 5.4$ seconds.
+* Automated tests: **48 passing unit tests** across 8 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`, `test_kmeans_engine.py`, `test_density_engine.py`).
+* Execution time: $\approx 6.1$ seconds.
 * Zero regressions.
 
 ---
 
-## 9. Next Steps on Project Roadmap
+## 10. Next Steps on Project Roadmap
 
 | Step | Activity | Target Deliverable | Status |
 | :---: | :--- | :--- | :---: |
@@ -127,7 +143,7 @@ The codebase follows professional modular architecture:
 | 2 | KNN & Distance metrics benchmarking | `engines/knn.py`, `step2_report.md` | **Complete** |
 | — | Modular production packaging (v0.2.0) | `pyproject.toml`, subpackages, CLI script | **Complete** |
 | 3 | K-Means clustering evaluation (candidate filtering) | `engines/kmeans.py`, `step3_report.md` | **Complete** |
-| 4 | DBSCAN / HDBSCAN density clustering evaluation | `engines/density.py`, `step4_report.md` | **Next Up** |
-| 5 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | Planned |
+| 4 | DBSCAN / HDBSCAN density clustering evaluation | `engines/density.py`, `step4_report.md` | **Complete** |
+| 5 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | **Next Up** |
 | 6 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | Planned |
 | 7 | Final evaluation on Test split | Comprehensive benchmark | Planned |

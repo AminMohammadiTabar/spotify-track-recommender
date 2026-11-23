@@ -2,9 +2,12 @@
 
 from .knn import DimensionKNNEngine, SUPPORTED_METRICS
 from .kmeans import KMeansRecommenderEngine
+from .density import DensityClusteringEngine, SUPPORTED_DENSITY_ALGORITHMS
 
 __all__ = [
     "DimensionKNNEngine",
     "SUPPORTED_METRICS",
     "KMeansRecommenderEngine",
+    "DensityClusteringEngine",
+    "SUPPORTED_DENSITY_ALGORITHMS",
 ]
