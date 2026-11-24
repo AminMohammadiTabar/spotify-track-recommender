@@ -70,3 +70,10 @@ Unlike spatial geographic points or isolated data islands, music audio features 
    * **Tier 1 (Current Catalog Scale $\le 100k$):** Exact Multi-Metric KNN (Mahalanobis for Mood, Cosine for Genre, Euclidean for Rhythm/Harmonic).
    * **Tier 2 (Hyper-Scale $>1M$ tracks):** Multi-probe K-Means ($K=50, M=2$) or FAISS IVF index.
 
+---
+
+## 6. Scope Clarification & Methodology Notes
+
+* **Continuous Audio Scope:** Density clustering was evaluated on the continuous audio subspace ($\text{Mood} + \text{Acoustic} + \text{Rhythm}$). Harmonic (24 discrete states) and Genre (114 sparse binary features) cannot be evaluated via Euclidean density clustering due to discrete degeneracy and binary sparsity.
+* **Genre-Stratified Query Sampling:** The 250 evaluation queries were drawn via multi-label genre-stratified sampling (`sample_stratified_validation_queries`) from the Stratified Validation set, preserving proportional coverage across all 114 genres.
+

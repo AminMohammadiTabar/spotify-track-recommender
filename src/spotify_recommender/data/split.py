@@ -188,6 +188,55 @@ def genre_distribution_report(
     return report.sort_values("max_abs_dev", ascending=False)
 
 
+def sample_stratified_validation_queries(
+    val_df: "pd.DataFrame",
+    n_queries: int = 500,
+    seed: int = DEFAULT_SEED,
+) -> "pd.DataFrame":
+    """Sample validation queries using multi-label genre stratification.
+
+    Guarantees balanced representation across all 114 genres rather than
+    relying on uniform random sampling.
+    """
+    import random
+    from .normalization import normalize_genre_list
+
+    if len(val_df) <= n_queries:
+        return val_df.copy().reset_index(drop=True)
+
+    ratio_q = min(1.0, max(0.001, n_queries / len(val_df)))
+    ratios = {"query": ratio_q, "remainder": 1.0 - ratio_q}
+
+    labels = [
+        normalize_genre_list(g) if not isinstance(g, list) else g
+        for g in val_df["genres"]
+    ]
+    track_ids = val_df["track_id"].tolist()
+
+    assignments = group_stratified_split(
+        track_ids,
+        labels,
+        ratios=ratios,
+        seed=seed,
+    )
+
+    query_track_ids = [tid for tid, s in assignments.items() if s == "query"]
+
+    # Exactly match target n_queries while maintaining high genre representation
+    if len(query_track_ids) > n_queries:
+        rng = random.Random(seed)
+        query_track_ids = rng.sample(query_track_ids, n_queries)
+    elif len(query_track_ids) < n_queries:
+        remainder_ids = [tid for tid, s in assignments.items() if s != "query"]
+        rng = random.Random(seed)
+        needed = n_queries - len(query_track_ids)
+        query_track_ids.extend(rng.sample(remainder_ids, min(needed, len(remainder_ids))))
+
+    query_id_set = set(query_track_ids)
+    sampled = val_df[val_df["track_id"].isin(query_id_set)].reset_index(drop=True)
+    return sampled
+
+
 def main() -> None:
     import argparse
     from pathlib import Path

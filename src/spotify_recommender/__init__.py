@@ -10,6 +10,7 @@ from .data import (
     normalize_text,
     normalize_genre_list,
     split_tracks,
+    sample_stratified_validation_queries,
 )
 from .features import (
     SIMILARITY_DIMENSIONS,
@@ -29,6 +30,7 @@ __all__ = [
     "normalize_text",
     "normalize_genre_list",
     "split_tracks",
+    "sample_stratified_validation_queries",
     "SIMILARITY_DIMENSIONS",
     "DimensionPreprocessor",
     "DimensionKNNEngine",

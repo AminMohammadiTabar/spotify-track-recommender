@@ -16,6 +16,7 @@ from ..config import (
     SPLIT_ASSIGNMENTS_PATH,
 )
 from ..data.normalization import normalize_genre_list
+from ..data.split import sample_stratified_validation_queries
 from ..engines.knn import DimensionKNNEngine
 from ..features.preprocessing import DimensionPreprocessor
 
@@ -61,14 +62,8 @@ def run_benchmark(
     print(f"Catalog size (Train): {len(train_df):,} tracks")
     print(f"Validation pool: {len(val_df):,} tracks")
 
-    rng = np.random.default_rng(seed)
-    if len(val_df) > n_queries:
-        query_indices = rng.choice(len(val_df), size=n_queries, replace=False)
-        queries_df = val_df.iloc[query_indices].reset_index(drop=True)
-    else:
-        queries_df = val_df.copy()
-
-    print(f"Sampled {len(queries_df)} validation queries for evaluation.")
+    queries_df = sample_stratified_validation_queries(val_df, n_queries=n_queries, seed=seed)
+    print(f"Sampled {len(queries_df)} genre-stratified validation queries for evaluation.")
 
     preprocessor = DimensionPreprocessor.load(PREPROCESSOR_PATH)
     train_matrices = preprocessor.transform_all(train_df)

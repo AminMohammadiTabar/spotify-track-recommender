@@ -130,5 +130,27 @@ def test_split_tracks_rejects_duplicate_track_ids():
         split_tracks(df)
 
 
+def test_sample_stratified_validation_queries():
+    pd = pytest.importorskip("pandas")
+    from spotify_recommender.split import sample_stratified_validation_queries
+
+    rows = []
+    genres_cycle = [["pop"], ["rock"], ["jazz"], ["metal"], ["classical"]]
+    for i in range(100):
+        rows.append({
+            "track_id": f"t-{i}",
+            "genres": genres_cycle[i % len(genres_cycle)],
+        })
+    df = pd.DataFrame(rows)
+
+    sampled = sample_stratified_validation_queries(df, n_queries=20, seed=42)
+    assert len(sampled) == 20
+    # Every genre should be represented in the stratified query sample
+    all_genres = set()
+    for g in sampled["genres"]:
+        all_genres.update(g)
+    assert len(all_genres) == 5
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

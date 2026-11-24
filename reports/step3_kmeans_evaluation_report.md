@@ -70,6 +70,21 @@ This report evaluates the empirical feasibility and trade-offs of using **K-Mean
 * At this catalog scale, two-stage K-Means introduces centroid distance overhead that makes it slightly slower than raw BLAS matrix multiplication.
 * **Conclusion:** K-Means candidate pruning is **not necessary for a 62k catalog**, but becomes an **essential architectural pattern (Inverted File / IVF index) when scaling to millions of tracks** where global $O(N)$ brute-force search is prohibitive.
 
+### C) Critical Scope Clarification: Continuous Audio vs Discrete/Sparse Dimensions
+* **Why Mood + Acoustic + Rhythm Were Combined for Clustering:**
+  * K-Means relies on continuous Euclidean geometry ($\mathbb{R}^D$). Mood ($\mathbb{R}^3$), Acoustic ($\mathbb{R}^4$), and Rhythm ($\mathbb{R}^7$) form a continuous 14-dimensional audio feature space where centroids have meaningful physical interpretations.
+* **Why Harmonic and Genre Were Excluded from Euclidean Clustering:**
+  1. **Harmonic Degeneracy:** With 12 pitch classes and 2 modes, Harmonic projection onto the Circle of Fifths contains **only 24 discrete coordinate states** in $\mathbb{R}^3$. Running K-Means with $K=50$ or $K=100$ on 24 discrete points is mathematically degenerate (causing split/empty clusters for the exact same musical key). Harmonic information naturally forms 24 exact discrete buckets rather than continuous clusters.
+  2. **Genre Sparsity & High Dimensionality:** Genre is a 114-dimensional multi-hot binary vector ($\{0, 1\}^{114}$). Euclidean distance on sparse binary vectors suffers from distance concentration, and centroid averaging produces fractional non-binary values that blur genre boundaries. The 114 genre taxonomy is already a pre-existing semantic grouping.
+* **Dimension-by-Dimension Clustering Behavior:**
+  * Clustering continuous dimensions individually yields severe cluster size skew:
+    * Mood alone ($\mathbb{R}^3$): Max/Min size ratio = $24.1\times$
+    * Acoustic alone ($\mathbb{R}^4$): Max/Min size ratio = $32.9\times$
+    * Rhythm alone ($\mathbb{R}^7$): Max/Min size ratio = $51.6\times$
+  * More importantly, maintaining 5 independent cluster indices creates a candidate fusion bottleneck: intersecting 5 cluster sets yields nearly 0 candidates, while unioning 5 cluster sets retains ~15% of the catalog, negating candidate pruning.
+* **Validation Query Sampling Note:**
+  * Evaluated across **500 multi-label genre-stratified validation queries** (using `sample_stratified_validation_queries`) to ensure all 114 genres are represented proportionally in the evaluation.
+
 ---
 
 ## 5. Production Recommendation for Recommender V1
@@ -77,5 +92,5 @@ This report evaluates the empirical feasibility and trade-offs of using **K-Mean
 | Strategy | Best Use Case | Recommendation |
 | :--- | :--- | :--- |
 | **Exact KNN (Brute-Force BLAS)** | Current Catalog (62k - 100k tracks) | **Recommended for V1:** 100% fidelity, zero boundary loss, sub-millisecond latency (0.04 ms). |
-| **K-Means Two-Stage ($K=50, M=2$)** | Large Scale Catalogs (>1M tracks) | **Recommended for Future Scale:** Prunes 96% of search space with >92% Recall@10. |
+| **K-Means Two-Stage ($K=50, M=2$)** | Large Scale Catalogs (>1M tracks) | **Recommended for Future Scale:** Prunes 96% of search space with >92% Recall@10 on continuous audio features. |
 

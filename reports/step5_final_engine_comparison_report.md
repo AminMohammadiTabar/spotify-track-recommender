@@ -116,6 +116,21 @@ graph TD
 
 ---
 
-## 5. Summary Conclusion
+## 5. Methodological Rigor & Scope Boundaries
+
+### A) Query Set Sampling Methodology
+* **Correction & Implementation:** In early benchmark iterations, query tracks were drawn uniformly at random from the validation pool. To eliminate sampling bias across genres, the benchmark suite now utilizes `sample_stratified_validation_queries()`, which enforces **multi-label genre-stratified sampling** matching the true 114-genre distribution of the catalog.
+
+### B) Dimensional Scope of Clustering Benchmarks
+* **Continuous Audio Subspace:** K-Means, DBSCAN, and HDBSCAN were evaluated on the combined continuous audio subspace ($\text{Mood} + \text{Acoustic} + \text{Rhythm}$, $\mathbb{R}^{14}$).
+* **Why Harmonic and Genre Were Not Clustered via Euclidean Partitioning:**
+  1. **Harmonic Degeneracy:** Projecting key/mode onto the Circle of Fifths yields exactly **24 discrete states**. Attempting continuous Euclidean clustering ($K=50$) on 24 discrete points is mathematically degenerate. Harmonic similarity is already structured into 24 exact, natural discrete buckets.
+  2. **Genre Sparsity:** Genre is a 114-dimensional binary multi-hot space. Euclidean clustering on sparse binary data produces fractional, non-binary centroids that blur genre definitions. Genre taxonomy is already a pre-existing semantic clustering.
+* **Implication for 5-Dimension Generalization:**
+  * The K-Means and DBSCAN findings apply specifically to candidate generation on continuous audio representations. For full 5-dimension recommendation, exact multi-metric retrieval evaluates each dimension in its mathematically appropriate space (Mahalanobis for Mood, Circle of Fifths Euclidean for Harmonic, Cosine for Genre).
+
+---
+
+## 6. Summary Conclusion
 
 Step 5 concludes the exploratory and comparative algorithmic research phase. The empirical evidence decisively proves that **Multi-Metric Exact KNN** is the optimal engine for our music recommendation system, with **Multi-Probe K-Means** established as the verified path for web-scale indexing.

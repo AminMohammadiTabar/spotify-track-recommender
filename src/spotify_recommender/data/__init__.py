@@ -16,6 +16,7 @@ from .split import (
     find_leaked_groups,
     split_size_report,
     genre_distribution_report,
+    sample_stratified_validation_queries,
 )
 
 __all__ = [
@@ -35,4 +36,5 @@ __all__ = [
     "find_leaked_groups",
     "split_size_report",
     "genre_distribution_report",
+    "sample_stratified_validation_queries",
 ]

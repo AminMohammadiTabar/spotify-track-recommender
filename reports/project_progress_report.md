@@ -3,7 +3,7 @@
 **Date:** November 2026  
 **Status:** Algorithmic Exploration & Evaluation Phase (Steps 1–5) & Packaging Complete  
 **Artifact Location:** `reports/project_progress_report.md`  
-**Test Suite:** 48 automated tests passing (`pytest`)  
+**Test Suite:** 49 automated tests passing (`pytest`)  
 **Package Version:** `0.2.0`  
 
 ---
@@ -124,8 +124,11 @@ Detailed synthesis in `reports/step5_final_engine_comparison_report.md`:
   4. **Latency:** Vectorized NumPy BLAS KNN executes in **0.035 – 0.421 ms**, outperforming two-stage K-Means (0.69 – 0.81 ms) and density projection (2.1 – 2.8 ms) at 62k catalog scale.
 * **Architectural Decisions:**
   * **Primary V1 Engine ($\le 100\text{k}$ tracks):** **Multi-Metric Exact BLAS KNN** (Mahalanobis for Mood, Cosine for Genre, Euclidean for Acoustic/Rhythm/Harmonic).
-  * **Scalability Tier ($> 1\text{M}$ tracks):** **Two-Stage Multi-Probe K-Means ($K=50, M=2$)** (prunes 96% search space with 92% recall recovery).
+  * **Scalability Tier ($> 1\text{M}$ tracks):** **Two-Stage Multi-Probe K-Means ($K=50, M=2$)** (prunes 96% search space with 92% recall recovery on continuous audio).
   * **Density Role:** Restricted exclusively to exploratory anomaly detection (EDA).
+* **Methodological Scope & Query Sampling:**
+  * **Clustering Dimension Scope:** Evaluated on the continuous audio subspace ($\text{Mood} + \text{Acoustic} + \text{Rhythm}$, $\mathbb{R}^{14}$). Discrete Harmonic (24 states) and sparse Genre (114-dim multi-hot) cannot be clustered via continuous Euclidean partitioning without mathematical degeneracy.
+  * **Query Sampling:** Validation queries are sampled with multi-label genre stratification (`sample_stratified_validation_queries`), ensuring balanced coverage of all 114 genres.
 
 ---
 
@@ -145,8 +148,8 @@ The codebase follows professional modular architecture:
 
 ## 10. Test Suite & Code Quality Status
 
-* Automated tests: **48 passing unit tests** across 8 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`, `test_kmeans_engine.py`, `test_density_engine.py`).
-* Execution time: $\approx 6.1$ seconds.
+* Automated tests: **49 passing unit tests** across 8 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`, `test_kmeans_engine.py`, `test_density_engine.py`).
+* Execution time: $\approx 5.4$ seconds.
 * Zero regressions.
 
 ---

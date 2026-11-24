@@ -11,6 +11,7 @@ from .data.split import (  # noqa: F401
     split_tracks,
     split_size_report,
     genre_distribution_report,
+    sample_stratified_validation_queries,
     main,
 )
 
@@ -25,6 +26,7 @@ __all__ = [
     "split_tracks",
     "split_size_report",
     "genre_distribution_report",
+    "sample_stratified_validation_queries",
     "main",
 ]
 

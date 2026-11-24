@@ -1,62 +1,101 @@
 # Spotify Track Recommender
 
-A similarity-based music recommendation system using the **Spotify Tracks Dataset** and **Random Forest Leaf Proximity**.
+A production-grade, multi-aspect music recommendation system built on the **Spotify Tracks Dataset** (89,740 unique physical tracks across 114 genres).
 
-> **Design Note:** Random Forest alone is not a traditional recommender algorithm. In this system, the model is trained on `track_genre`, and similarity between two songs is computed from the fraction of trees in which both tracks land in the same leaf node (Random Forest leaf proximity). This serves as a supervised metric learning baseline to be benchmarked against Unsupervised Nearest Neighbors / Cosine Similarity.
+The system decouples music similarity into five independent, user-controllable dimensions (**Mood**, **Acoustic**, **Rhythm**, **Harmonic**, and **Genre**), strictly prevents data leakage across a group-aware multi-label stratified data split, and selects optimal distance metrics and retrieval paradigms through rigorous empirical benchmarking.
 
 ---
 
-## Project Structure
+## 1. System Architecture & Similarity Dimensions
+
+```mermaid
+graph TD
+    Query[Query Track ID] --> Preproc[DimensionPreprocessor Zero-Leakage]
+    
+    subgraph Dimensions [5 Independent Similarity Dimensions]
+        Preproc --> D1["1. Mood (R^3): Energy, Loudness, Valence"]
+        Preproc --> D2["2. Acoustic (R^4): Acousticness, Instrumentalness, Liveness, Speechiness"]
+        Preproc --> D3["3. Rhythm (R^7): Tempo, Danceability, Time Signature (One-Hot)"]
+        Preproc --> D4["4. Harmonic (R^3): Circle of Fifths (cos θ, sin θ) + Mode"]
+        Preproc --> D5["5. Genre (R^114): Multi-Hot Binarized Genre Vector"]
+    end
+    
+    D1 --> M1["Mahalanobis Distance (Decorrelates Loudness-Energy r=0.76)"]
+    D2 --> M2["Standardized Euclidean Distance"]
+    D3 --> M3["Standardized Euclidean Distance"]
+    D4 --> M4["Circle of Fifths Harmonic Euclidean Distance"]
+    D5 --> M5["Multi-Hot Cosine Distance (100% Genre Fidelity)"]
+    
+    M1 & M2 & M3 & M4 & M5 --> Combiner["Multi-Aspect Recommender Engine"]
+    Combiner --> TopK["Top-K Recommendations (Deduplicated & Filtered)"]
+```
+
+### The 5 Similarity Dimensions
+
+1. **Mood ($\mathbb{R}^3$):** `energy`, `loudness`, `valence`. Standardized; Mahalanobis distance removes linear collinearity between volume and intensity.
+2. **Acoustic ($\mathbb{R}^4$):** `acousticness`, `instrumentalness`, `liveness`, `speechiness`. Standardized continuous acoustic profile.
+3. **Rhythm ($\mathbb{R}^7$):** Standardized `tempo` and `danceability` + one-hot encoded `time_signature` ($\{0, 1, 3, 4, 5\}$).
+4. **Harmonic ($\mathbb{R}^3$):** Continuous projection onto the **Circle of Fifths**:
+   $$\text{fifths\_pos} = (7 \times \text{key}) \pmod{12}, \quad (x, y) = (\cos\theta, \sin\theta), \quad \text{mode\_norm} = 2 \times \text{mode} - 1.0$$
+   Keys with harmonic compatibility (e.g. C Major and G Major) are adjacent ($\Delta\theta = 30^\circ$); antipodal keys are at $180^\circ$.
+5. **Genre ($\mathbb{R}^{114}$):** Multi-hot binary indicator over 114 training genre classes. Evaluated via Cosine distance.
+
+*Metadata isolation:* Popularity, duration, explicit flag, and artist names are isolated from similarity metrics and used exclusively for post-filtering and deduplication.
+
+---
+
+## 2. Project Structure
 
 ```text
 spotify_track_recommender/
 ├── data/
 │   ├── raw/                 # Raw Kaggle CSV dataset (ignored in Git)
 │   └── processed/           # Processed datasets (tracked in Git)
-│       ├── tracks_aggregated.csv  # Lossless multi-genre aggregated tracks
+│       ├── tracks_aggregated.csv  # Lossless multi-genre aggregated tracks (89,740 tracks)
 │       ├── tracks_normalized.csv  # Text-normalized catalog with version tags
 │       ├── split_assignments.csv  # Group-aware stratified split assignments
 │       └── split_genre_distribution.csv  # Genre balance verification report
-├── models/                  # Serialized preprocessors and models (ignored in Git)
-├── notebooks/
-│   └── 01_eda_template.ipynb
-├── reports/                 # Analysis reports and figures (tracked in Git)
+├── models/                  # Serialized preprocessors and whitening matrices
+│   └── dimension_preprocessor.joblib
+├── reports/                 # Empirical benchmarking reports & figures
 │   ├── duplicate_track_feature_analysis.md      # Deep dive on title+artist duplicates
-│   ├── feature_importance.md                    # RF Gini feature importance ranking
-│   ├── feature_importance.png                   # Visual plot of feature importances
 │   ├── similarity_architecture_and_split_report.md  # V1 similarity architecture & data split
 │   ├── step1_dimension_preprocessing_report.md  # Zero-leakage dimension preprocessing report
 │   ├── step2_knn_metric_benchmark_report.md     # KNN & distance metrics benchmark report
+│   ├── step3_kmeans_evaluation_report.md        # K-Means clustering & candidate pruning report
+│   ├── step4_density_clustering_report.md       # DBSCAN & HDBSCAN density clustering report
+│   ├── step5_final_engine_comparison_report.md  # Final multi-criteria engine selection report
 │   └── project_progress_report.md               # Milestone tracking & executive summary
 ├── src/
 │   └── spotify_recommender/
 │       ├── __init__.py      # Package entry & public API exports
 │       ├── config.py        # Project root, paths, and global configurations
-│       ├── cli.py           # Unified Command-Line Interface
-│       ├── data/            # Data ingestion, normalization, and splitting
-│       │   ├── __init__.py
+│       ├── cli.py           # Unified Command-Line Interface (spotify-recommender)
+│       ├── data/            # Data ingestion, text normalization, and stratified splitting
 │       │   ├── loader.py         # Download, load, and lossless aggregation
 │       │   ├── normalization.py  # NFKC text normalization & version tag extraction
-│       │   └── split.py          # Group-aware multi-label stratified split
+│       │   └── split.py          # Group-aware multi-label stratified split & query sampler
 │       ├── features/        # Feature schemas & dimension transformers
-│       │   ├── __init__.py
 │       │   ├── schema.py         # V1 dimensions, feature kinds, filters & metadata
 │       │   ├── preprocessing.py  # Zero-leakage DimensionPreprocessor & Circle of Fifths
 │       │   └── legacy.py         # Legacy baseline feature builders
-│       ├── engines/         # Similarity & recommendation engines
-│       │   ├── __init__.py
-│       │   └── knn.py            # DimensionKNNEngine (Euclidean, Cosine, Mahalanobis, Jaccard)
-│       └── benchmarks/      # Empirical evaluation & benchmarking
-│           ├── __init__.py
-│           └── knn.py            # Comprehensive KNN benchmark across valid combinations
-├── tests/
+│       ├── engines/         # Similarity & candidate retrieval engines
+│       │   ├── knn.py            # DimensionKNNEngine (Euclidean, Cosine, Mahalanobis, Jaccard)
+│       │   ├── kmeans.py         # KMeansRecommenderEngine (Two-stage multi-probe retrieval)
+│       │   └── density.py        # DensityClusteringEngine (DBSCAN / HDBSCAN)
+│       └── benchmarks/      # Empirical benchmarking suites
+│           ├── knn.py            # Dimension-by-dimension KNN distance benchmark
+│           ├── kmeans.py         # K-Means two-stage candidate pruning benchmark
+│           └── density.py        # Density clustering & outlier benchmark
+├── tests/                   # Automated unit test suite (49 passing tests)
 │   ├── test_feature_schema.py    # Unit tests for feature architecture rules
 │   ├── test_features.py          # Unit tests for feature extraction and aggregation
 │   ├── test_normalization.py     # Unit tests for text normalization & version tags
-│   ├── test_split.py             # Unit tests for leakage-free stratified splitting
+│   ├── test_split.py             # Unit tests for leakage-free stratified splitting & query sampling
 │   ├── test_preprocessing.py     # Unit tests for dimension preprocessor & Circle of Fifths
-│   └── test_knn_engine.py        # Unit tests for multi-metric KNN engines
-├── .gitignore
+│   ├── test_knn_engine.py        # Unit tests for multi-metric KNN engines
+│   ├── test_kmeans_engine.py     # Unit tests for two-stage K-Means engine
+│   └── test_density_engine.py    # Unit tests for density clustering engine
 ├── Makefile
 ├── pyproject.toml
 └── requirements.txt
@@ -64,11 +103,14 @@ spotify_track_recommender/
 
 ---
 
-## 1. Installation
+## 3. Installation
 
-Python 3.10+ is recommended.
+Python 3.10+ is required.
 
 ```bash
+# Clone the repository and enter directory
+cd spotify_track_recommender
+
 # Create and activate virtual environment
 python -m venv .venv
 
@@ -78,121 +120,98 @@ source .venv/bin/activate
 # Windows PowerShell
 .venv\Scripts\Activate.ps1
 
-# Install dependencies and project in editable mode
+# Install package and dependencies in editable mode
 pip install -r requirements.txt
 pip install -e .
 ```
 
-You can also use the `Makefile`:
+Alternatively, use the `Makefile`:
 ```bash
 make install
 ```
 
 ---
 
-## 2. Dataset Setup & Preprocessing Pipeline
+## 4. Quickstart: CLI Usage
 
-### Step A: Download Dataset
-Configure your Kaggle credentials, then run:
+The package registers the console command `spotify-recommender`:
+
+### Step A: Dataset Preparation & Preprocessing
 
 ```bash
-python -m spotify_recommender.cli download
-# or: make download
+# 1. Download Kaggle dataset (requires Kaggle API credentials)
+spotify-recommender download
+
+# 2. Clean corrupt rows and aggregate multi-genre tracks (89,740 tracks)
+spotify-recommender prepare
+
+# 3. Apply NFKC normalization and extract version tags (live, remix, remaster)
+spotify-recommender normalize
+
+# 4. Generate leakage-free 70/15/15 group-aware stratified split
+spotify-recommender split
+
+# 5. Fit DimensionPreprocessor strictly on Train split (zero leakage)
+spotify-recommender preprocess
 ```
 
-Dataset source: `maharshipandya/-spotify-tracks-dataset`.  
-The file is saved under `data/raw/` (automatically resolves `spotify_tracks.csv` or `dataset.csv`).
+### Step B: Recommending Tracks
 
-### Step B: Lossless Multi-Genre Aggregation
-Clean corrupted records, extract the `is_remastered` feature, and aggregate multi-genre tracks by unique `track_id`:
+Retrieve recommendations for any track ID across specific similarity dimensions:
 
 ```bash
-python -m spotify_recommender.cli prepare
-# or: make prepare
+# Recommend by Mood (energy, loudness, valence via Mahalanobis distance)
+spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimension mood --top-k 10
+
+# Recommend by Genre (114-class multi-hot Cosine distance)
+spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimension genre --top-k 10
+
+# Recommend by Acoustic properties (Euclidean distance)
+spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimension acoustic --top-k 10
 ```
 
-This generates `data/processed/tracks_aggregated.csv` containing **89,740 unique tracks** without data leakage or genre loss.
-
-### Step C: Categorical Text Normalization & Version Extraction
-Apply Unicode NFKC normalization, casefolding (`casefold()`), whitespace collapsing, genre list deduplication, and version tag extraction while preserving original titles:
+### Step C: Running Algorithmic Benchmarks
 
 ```bash
-python -m spotify_recommender.cli normalize
-# or: make normalize
-```
+# Run KNN distance metric benchmark across all 5 dimensions
+spotify-recommender benchmark --suite knn
 
-This generates `data/processed/tracks_normalized.csv`:
-* Preserves raw track, artist, and album names intact.
-* Preserves raw genre strings in `genres_raw`.
-* Stores deduplicated, sorted normalized genre lists in `genres` and `genres_str`.
-* Derives `version_tag` (`original`, `live`, `remix`, `remaster`, `deluxe`, `radio_edit`, `acoustic`, `instrumental`, `demo`) and `version_tags`.
+# Run K-Means two-stage candidate retrieval benchmark
+spotify-recommender benchmark --suite kmeans
 
-### Step D: Train / Validation / Test Split
-Assign every track to a split (70/15/15) with group-aware multi-label stratification, so alternate releases of the same song never cross splits and every genre keeps its share:
-
-```bash
-python -m spotify_recommender.split
-```
-
-This generates `data/processed/split_assignments.csv` (`track_id`, `group_id`, `split`) and `data/processed/split_genre_distribution.csv`. Both, along with the aggregated and normalized datasets, are tracked in Git.
-
-### Step E: Inspect Dataset
-View dataset summary, genre distributions, and cleaning statistics:
-
-```bash
-python -m spotify_recommender.cli inspect
-# or: make inspect
+# Run DBSCAN & HDBSCAN density clustering benchmark
+spotify-recommender benchmark --suite density
 ```
 
 ---
 
-## 3. Analysis & Reports
+## 5. Algorithmic Benchmarking & Architectural Findings
 
-Detailed technical documentation and analytical reports are tracked in `reports/`:
+Empirical evaluations across 62,734 training tracks and genre-stratified validation queries yielded the following conclusions (detailed in `reports/`):
 
-* **[Duplicate Track Feature Analysis](reports/duplicate_track_feature_analysis.md):** Comprehensive empirical analysis of 13,054 rows across 4,657 identical title + artist groups, multi-album root causes, duration variance distributions, acoustic divergence (live/acoustic/remix), and architectural recommendations against premature record merging.
-* **[Similarity Architecture & Split Report](reports/similarity_architecture_and_split_report.md):** Multi-aspect recommender goal, V1 similarity dimensions vs. filters/metadata, equal-weight score combination, group-aware multi-label stratified split, verification results, and roadmap.
-* **[Engineering Progress Report](reports/project_progress_report.md):** Complete summary of dataset profiling, missing value audits, 3-layer duplicate resolution, domain bounds validation, and feature engineering.
-* **[Feature Importance Analysis](reports/feature_importance.md):** Empirical Gini importance ranking and insights derived from 100 Random Forest decision trees across 114 genres.
-* **[Feature Importance Chart](reports/feature_importance.png):** High-resolution horizontal bar chart visualizing the top discriminators.
+### 1. Distance Metrics per Dimension (Step 2)
+* **Mood:** **Mahalanobis distance** decorrelates the strong `energy`-`loudness` collinearity ($r = 0.76$) and achieves a 16% wider score dispersion than Euclidean, preventing score crowding.
+* **Cosine Angular Saturation:** In continuous low-dimensional spaces, Cosine distance suffers from angular saturation ($\text{similarity} \ge 0.9998$). Euclidean/Mahalanobis are strictly superior for continuous audio ranking.
+* **Genre:** Cosine similarity and Jaccard distance achieve **100% Genre Match Rate @ 10**. Cosine is $2.5\times$ faster (0.42 ms vs 1.06 ms).
 
----
+### 2. K-Means Two-Stage Candidate Retrieval (Step 3)
+* **Cluster Boundary Effect:** Single-cluster search ($M=1, K=50$) prunes 98% of candidates but loses 24.5% of true nearest neighbors across Voronoi boundaries.
+* **Multi-Probe Recovery:** Probing $M=2$ clusters restores Recall@10 to **92.0%** while retaining 96% candidate pruning.
+* *Note on Continuous Audio Scope:* K-Means was benchmarked on the continuous audio subspace ($\text{Mood} + \text{Acoustic} + \text{Rhythm}$). Discrete Harmonic (24 states) and sparse Genre (114 binary dimensions) are mathematically degenerate under Euclidean K-Means.
 
-## 4. Training the Model
+### 3. Density Clustering Failure Modes (Step 4)
+* **DBSCAN / HDBSCAN are REJECTED for recommender candidate filtering:**
+  1. *Supercluster Dilemma:* At $\epsilon \ge 1.2$, density connectivity merges 80% to 98% of the catalog into a single giant component, defeating candidate pruning.
+  2. *Noise Dilemma:* At $\epsilon = 0.8$, **48.2% of songs are discarded as Noise (-1)**, preventing cluster recommendations for half the catalog.
+* *Retained Scope:* Retained exclusively as an offline EDA anomaly detector for ambient and acoustic outliers.
 
-Train the Random Forest classifier and extract leaf proximities:
-
-```bash
-python -m spotify_recommender.cli train
-# or: make train
-```
-
-The model pipeline and leaf indices matrix are saved to `models/random_forest_recommender.joblib`.
-
----
-
-## 5. Recommending Similar Tracks
-
-Provide a Spotify `track_id` to retrieve the top $k$ most similar tracks:
-
-```bash
-python -m spotify_recommender.cli recommend --track-id "SPOTIFY_TRACK_ID" --top-k 10
-```
+### 4. Final Engine Selection (Step 5)
+* **Primary Engine ($\le 100\text{k}$ tracks):** **Multi-Metric Exact BLAS KNN** ($0.035 - 0.421\text{ ms}$ latency, 100% fidelity, 100% catalog coverage, seamless weight interpolation).
+* **Scaling Tier ($> 1\text{M}$ tracks):** **Two-Stage Multi-Probe K-Means ($K=50, M=2$)** Inverted File (IVF) index.
 
 ---
 
-## Feature Definitions
-
-* **Continuous Audio Features (10):** `danceability`, `energy`, `loudness`, `speechiness`, `acousticness`, `instrumentalness`, `liveness`, `valence`, `tempo`, `duration_ms`
-* **Categorical Features (5):** `key` (pitch class 0-11), `mode` (major/minor), `time_signature`, `explicit`, `is_remastered`
-* **Metadata & Derived Tags:** `version_tag`, `version_tags`, `genres`, `genres_raw`
-* **Target / Grouping Labels:** `track_genre` / `genres`
-
-Identifiers, artist names, album titles, and popularity are strictly excluded from the model feature matrix to prevent data leakage and popularity bias.
-
----
-
-## Running Tests
+## 6. Testing & Quality Assurance
 
 Run the automated test suite with pytest:
 
@@ -200,3 +219,11 @@ Run the automated test suite with pytest:
 pytest
 # or: make test
 ```
+
+The test suite covers:
+* Preprocessing zero-leakage constraints
+* Harmonic Circle of Fifths trigonometry & antipode checks
+* Group-aware multi-label stratified splitting & query sampling
+* Multi-metric KNN calculations & whitening matrices
+* Two-stage K-Means indexing & multi-probe query retrieval
+* Density clustering noise handling and 1-NN fallback
