@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>هم‌آهنگ</title>
+  <link rel="stylesheet" href="{{stylesheet}}">
+  <script src="{{script}}" defer></script>
+</head>
+<body data-search-url="{{search_url}}" data-recommend-url="{{recommend_url}}">
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand"><span class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>هم‌آهنگ</div>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="panel controls" aria-labelledby="controls-heading">
+      <h1 id="controls-heading">آهنگ‌های مشابه پیدا کن</h1>
+      <form id="search-form" class="search-form" role="search">
+        <label class="sr-only" for="search">نام آهنگ، هنرمند یا لینک اسپاتیفای</label>
+        <input id="search" type="search" placeholder="نام آهنگ، هنرمند یا لینک اسپاتیفای" maxlength="200" autocomplete="off" dir="auto" required>
+        <button class="search-button" type="submit" aria-label="جست‌وجو"><span class="magnifier" aria-hidden="true"></span></button>
+      </form>
+      <p id="search-status" class="status" role="status"></p>
+      <ul id="search-results" class="search-results" aria-label="آهنگ‌های پیدا شده" hidden></ul>
+      <div id="seed" class="seed" hidden>
+        <span class="record" aria-hidden="true"></span>
+        <div class="track-text">
+          <strong id="seed-title" dir="auto"></strong>
+          <small id="seed-artists" dir="auto"></small>
+        </div>
+        <button id="clear-seed" type="button" class="icon-button" aria-label="پاک کردن آهنگ مبنا">×</button>
+      </div>
+      <form id="recommend-form">
+        <fieldset class="weights">
+          <legend>وزن ابعاد شباهت</legend>
+          {{#dimensions}}
+          <div class="weight-row">
+            <label for="weight-{{key}}">{{label}}</label>
+            <input type="range" id="weight-{{key}}" name="{{key}}" data-label="{{label}}" min="0" max="100" value="20" dir="ltr">
+            <output for="weight-{{key}}">۲۰٪</output>
+          </div>
+          {{/dimensions}}
+        </fieldset>
+        <fieldset class="filters">
+          <legend>فیلترها</legend>
+          <div class="filter-grid">
+            <label>محتوای آهنگ
+              <select id="explicit">
+                <option value="">همه</option><option value="false">فقط پاک</option><option value="true">فقط صریح</option>
+              </select>
+            </label>
+            <label>ریمستر
+              <select id="remastered">
+                <option value="">همه</option><option value="false">حذف ریمسترها</option><option value="true">فقط ریمستر</option>
+              </select>
+            </label>
+            <label>هنرمندان مجاز<textarea id="include-artists" rows="1" maxlength="1000" placeholder="هر نام در یک خط" dir="auto"></textarea></label>
+            <label>حذف هنرمندان<textarea id="exclude-artists" rows="1" maxlength="1000" placeholder="هر نام در یک خط" dir="auto"></textarea></label>
+          </div>
+        </fieldset>
+        <div class="action-row">
+          <button id="submit" class="primary" type="submit" disabled>پیشنهاد بده</button>
+          <label class="count-label" for="top-k">تعداد
+            <input id="top-k" type="number" min="1" max="50" value="10" required>
+          </label>
+        </div>
+      </form>
+    </section>
+    <section class="panel output-panel" aria-labelledby="recommendations-heading">
+      <div class="output-heading">
+        <h2 id="recommendations-heading">پیشنهادها</h2>
+        <span id="result-count" class="result-count" aria-live="polite"></span>
+      </div>
+      <p id="recommend-status" class="status" role="status"></p>
+      <div id="empty-state" class="empty">
+        <span class="record empty-record" aria-hidden="true"></span>
+        <h3>از یک آهنگ شروع کن</h3>
+        <p>آهنگی را از کاتالوگ انتخاب کن و وزن شباهت را تغییر بده.</p>
+      </div>
+      <div id="track-header" class="track-header" hidden><span>آهنگ</span><span>امتیاز شباهت</span></div>
+      <ol id="recommendations" class="recommendations" aria-label="آهنگ‌های پیشنهادی" hidden></ol>
+    </section>
+  </main>
+</body>
+</html>

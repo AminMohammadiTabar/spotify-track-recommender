@@ -44,12 +44,21 @@ dependencies = [
 dev = [
   "pytest>=8.0"
 ]
+web = [
+  "Flask>=3.1,<4",
+  "pystache>=0.6.5,<1",
+  "waitress>=3,<4"
+]
 
 [project.scripts]
 spotify-recommender = "spotify_recommender.cli:main"
+spotify-recommender-web = "spotify_recommender.web.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"spotify_recommender.web" = ["templates/*.mustache", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

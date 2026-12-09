@@ -202,6 +202,59 @@ and writes the [holdout evaluation report](reports/step8_holdout_evaluation_repo
 
 ---
 
+## Web app and JSON API
+
+With the prepared catalog and preprocessor from Step A in place, install and
+start the Mustache interface and API from the repository root:
+
+```bash
+python -m pip install -e ".[web]"
+spotify-recommender-web
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Search by title, artist,
+Spotify track link, URI, or ID. Choose a catalog track, set the weights and
+filters, then expand a recommendation to see its score contributions. The
+service accepts catalog references and serves recommendations from the Train
+partition. The server binds to localhost by default. Use `--host` and
+`--port` to choose the bind address for a deployment.
+
+### API v1
+
+| Method and route | Input | Response |
+| --- | --- | --- |
+| `GET /api/v1/tracks` | `q` (title, artist, or Spotify track reference), optional `limit` (1–30, default 8) | `tracks` |
+| `POST /api/v1/recommendations` | JSON with `track_id`, optional `top_k` (1–50, default 10), `weights`, and `filters` | `seed`, `recommendations`, `metrics` |
+
+Example request body for recommendations:
+
+```json
+{
+  "track_id": "0000vdREvCVMxbQTkS888c",
+  "top_k": 10,
+  "weights": {"mood": 1, "rhythm": 1, "genre": 2},
+  "filters": {
+    "explicit": false,
+    "remastered": false,
+    "include_artists": [],
+    "exclude_artists": ["LUVRE47"]
+  }
+}
+```
+
+When omitted, `weights` defaults to equal weights across all five dimensions.
+In an explicit mapping omitted dimensions carry zero weight. Supported keys are
+`mood`, `acoustic`, `rhythm`, `harmonic`, and `genre`. Filters accept boolean
+values or `null` for `explicit` and `remastered`, and arrays of artist names for
+inclusion and exclusion. Unknown tracks return `404` and invalid parameters
+return `400` with an `error` object.
+
+Each recommendation includes its rank, similarity score and per-dimension
+contributions on the 0–1 scale. Request metrics include the genre-match rate,
+mean genre Jaccard overlap, result count, and retrieval latency in milliseconds.
+The two overlap values are `null` when the list is empty. The app's interface
+shows the recommendation list and track-level explanations.
+
 ## 5. Algorithmic Benchmarking & Architectural Findings
 
 Empirical evaluations across 62,734 training tracks and genre-stratified validation queries yielded the following conclusions (detailed in `reports/`):
