@@ -27,7 +27,7 @@ graph TD
     D5 --> M5["Multi-Hot Cosine Distance (100% Genre Fidelity)"]
     
     M1 & M2 & M3 & M4 & M5 --> Combiner["Multi-Aspect Recommender Engine"]
-    Combiner --> TopK["Top-K Recommendations (Deduplicated & Filtered)"]
+    Combiner --> TopK["Top-K Recommendations (Filtered and Deduplicated)"]
 ```
 
 ### The 5 Similarity Dimensions
@@ -168,7 +168,20 @@ spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimension ge
 
 # Recommend by Acoustic properties (Euclidean distance)
 spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimension acoustic --top-k 10
+
+# Combine Mood, Rhythm, and Genre with equal weights
+spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimensions mood rhythm genre --top-k 10
+
+# Give Genre twice the weight of Mood and Rhythm
+spotify-recommender recommend --track-id "5SuOikwiRyPMVoIQDJUgSV" --dimensions mood rhythm genre --weights 1 1 2 --top-k 10
+
+# Recommend clean, non-remastered tracks and exclude a credited artist
+spotify-recommender recommend --track-id "0000vdREvCVMxbQTkS888c" --dimensions mood genre --explicit clean --remastered no --exclude-artist "LUVRE47"
 ```
+
+Combined recommendations score the full Train catalog in each selected dimension. Each dimension uses the midrank percentile of its distance, with higher scores indicating closer tracks. Weights follow the order of `--dimensions` and are normalized to sum to one. The output includes each weighted contribution and their sum in `score`.
+
+Exact recommendations exclude the seed's song group and return the highest-ranked eligible release for each remaining group. Use `--explicit all|clean|explicit` and `--remastered all|yes|no` to filter by track metadata. Repeat `--include-artist` to accept any of the listed artists or repeat `--exclude-artist` to reject tracks with any listed credit. Artist matching uses full names across all credits, ignoring case and extra spaces. Exclusion takes precedence. Results can contain fewer than `--top-k` tracks when fewer eligible groups exist.
 
 ### Step C: Running Algorithmic Benchmarks
 
@@ -182,6 +195,10 @@ spotify-recommender benchmark --suite kmeans
 # Run DBSCAN & HDBSCAN density clustering benchmark
 spotify-recommender benchmark --suite density
 ```
+
+The final V1 evaluation uses the held-out Test split. Run it separately with
+`python -m spotify_recommender.benchmarks.holdout`. The command refits on Train
+and writes the [holdout evaluation report](reports/step8_holdout_evaluation_report.md).
 
 ---
 

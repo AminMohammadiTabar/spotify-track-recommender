@@ -20,6 +20,8 @@ from .engines import (
     DimensionKNNEngine,
     KMeansRecommenderEngine,
     DensityClusteringEngine,
+    MultiAspectRecommender,
+    RecommendationFilters,
 )
 
 __all__ = [
@@ -36,4 +38,6 @@ __all__ = [
     "DimensionKNNEngine",
     "KMeansRecommenderEngine",
     "DensityClusteringEngine",
+    "MultiAspectRecommender",
+    "RecommendationFilters",
 ]

@@ -1,9 +1,12 @@
 # Spotify Track Recommender — Project Progress & Engineering Report
 
-**Date:** November 2026  
-**Status:** Algorithmic Exploration & Evaluation Phase (Steps 1–5) & Packaging Complete  
+**Last updated:** December 9, 2026
+
+**Status:** Steps 1–8 and Packaging Complete
+
 **Artifact Location:** `reports/project_progress_report.md`  
-**Test Suite:** 49 automated tests passing (`pytest`)  
+**Test Suite:** 58 automated tests passing (`pytest`)
+
 **Package Version:** `0.2.0`  
 
 ---
@@ -12,7 +15,7 @@
 
 This report documents the ongoing engineering progress of the **Spotify Track Recommender** project. 
 
-The system provides top-$k$ similar music recommendations across five independent, user-controllable similarity dimensions (**Mood**, **Acoustic**, **Rhythm**, **Harmonic**, **Genre**). The project follows strict machine learning best practices: zero data leakage, group-aware multi-label stratified data splitting, dimension-specific feature transformations, empirical benchmarking of similarity and clustering algorithms, and production-grade Python package modularity.
+The system provides top-$k$ similar music recommendations across five independently scored, user-controllable similarity dimensions (**Mood**, **Acoustic**, **Rhythm**, **Harmonic**, **Genre**). The evaluation uses group-aware multi-label stratification and fits its feature transformations and indexes on Train.
 
 Milestones completed to date:
 1. **Data Cleaning & Multi-Genre Aggregation:** Pruned corrupted rows, resolved 3-layer duplicate tracks, and aggregated multi-genre songs losslessly (89,740 unique physical tracks).
@@ -44,9 +47,9 @@ Milestones completed to date:
 
 * **Feature Architecture V1:** Decoupled into 5 independent similarity dimensions; filters (`explicit`, `artists`, `is_remastered`) and metadata (`popularity`, `duration_ms`) strictly isolated from similarity calculations.
 * **Group-Aware Multi-Label Stratified Split:**
-  * Train: **62,734 tracks** (70.0%) across 56,843 groups.
-  * Validation: **13,514 tracks** (15.0%) across 12,181 groups.
-  * Test: **13,492 tracks** (15.0%) across 12,181 groups.
+  * Train: **62,734 tracks** (70.0%) across 56,742 groups.
+  * Validation: **13,514 tracks** (15.0%) across 12,213 groups.
+  * Test: **13,492 tracks** (15.0%) across 12,250 groups.
   * Zero group leakage; all 114 genres present in all splits with mean deviation $<0.07\%$.
   * Artifacts: `data/processed/split_assignments.csv` and `data/processed/split_genre_distribution.csv`.
 
@@ -148,8 +151,7 @@ The codebase follows professional modular architecture:
 
 ## 10. Test Suite & Code Quality Status
 
-* Automated tests: **49 passing unit tests** across 8 test modules (`test_feature_schema.py`, `test_features.py`, `test_normalization.py`, `test_split.py`, `test_preprocessing.py`, `test_knn_engine.py`, `test_kmeans_engine.py`, `test_density_engine.py`).
-* Execution time: $\approx 5.4$ seconds.
+* Automated tests include full-catalog ranking, weight normalization and validation, tied distances, and seed exclusion for combined recommendations.
 * Zero regressions.
 
 ---
@@ -164,6 +166,32 @@ The codebase follows professional modular architecture:
 | 3 | K-Means clustering evaluation (candidate filtering) | `engines/kmeans.py`, `step3_report.md` | **Complete** |
 | 4 | DBSCAN / HDBSCAN density clustering evaluation | `engines/density.py`, `step4_report.md` | **Complete** |
 | 5 | Final comparison table & best engine selection | `step5_final_comparison_report.md` | **Complete** |
-| 6 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | **Next Up** |
-| 7 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | Planned |
-| 8 | Final evaluation on holdout Test split | Comprehensive benchmark | Planned |
+| 6 | Multi-aspect weighted combiner & inference engine | `engines/combiner.py` | **Complete** |
+| 7 | Output deduplication & filters (`explicit`, etc.) | Post-processing rules | **Complete** |
+| 8 | Final evaluation on holdout Test split | [Holdout evaluation report](step8_holdout_evaluation_report.md) | **Complete** |
+
+## 12. Step 6 — Weighted Multi-Aspect Inference
+
+Each selected dimension scores all 62,734 Train candidates using its Step 5 metric. A candidate's percentile is the fraction of catalog tracks farther away plus half the fraction tied at its distance. Equal weights are the CLI default. Explicit non-negative weights are normalized to sum to one. The engine returns the weighted sum and each dimension's contribution. Recommendations exclude the seed ID and break score ties by ascending track ID.
+
+For the dimension-score check in the architecture roadmap, 100 genre-stratified Validation queries were sampled with seed 42. For each query, Pearson correlations between the five percentile vectors were measured across the Train catalog and then averaged across queries.
+
+| Dimension | Mood | Acoustic | Rhythm | Harmonic | Genre |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mood | 1.000 | 0.271 | 0.134 | 0.002 | 0.051 |
+| Acoustic | 0.271 | 1.000 | 0.098 | 0.007 | 0.063 |
+| Rhythm | 0.134 | 0.098 | 1.000 | 0.009 | 0.034 |
+| Harmonic | 0.002 | 0.007 | 0.009 | 1.000 | 0.008 |
+| Genre | 0.051 | 0.063 | 0.034 | 0.008 | 1.000 |
+
+## 13. Step 7 — Output Deduplication and Filters
+
+Single-dimension and multi-aspect exact retrieval now apply metadata filters to ranked Train candidates before selecting one release per song group. The rules exclude the seed's group, retain the highest-ranked eligible release per remaining group, and fill the requested top-k from those groups. Song identity uses the split's `group_id`, with normalized title and artist as the fallback for catalogs without saved group IDs.
+
+The CLI supports explicit content, remaster status, artist inclusion, and artist exclusion. Artist matching uses individual credits, including collaborators. Filters preserve raw distances and combined scores, whose percentiles still use the full Train catalog. Regression tests cover eligible alternate releases, complete seed-group exclusion, collaborator filters, and empty results.
+
+## 14. Step 8 — Final Holdout Evaluation
+
+The evaluation used 500 genre-stratified queries spanning all 114 genres in the 13,492-track Test split. All seven profiles returned ten distinct song groups for every query. Equal-weight retrieval produced a 93.12% Genre Match@10 and a 91.50% mean audio percentile. With the clean and non-remastered filters, these metrics were 91.78% and 91.34%.
+
+The full Test audit found 101 tracks that shared all 12 rounded audio features with a Train track. Four appeared in the query sample. Excluding those four changed equal-weight Genre Match@10 to 93.10%. The [holdout report](step8_holdout_evaluation_report.md) records the methodology, coverage, latency, and per-profile results.

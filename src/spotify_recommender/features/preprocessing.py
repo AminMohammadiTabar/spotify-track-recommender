@@ -198,4 +198,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # Serialize the importable class so other entry points can load the artifact.
+    from .preprocessing import main as run_preprocessing
+
+    run_preprocessing()

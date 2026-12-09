@@ -1,7 +1,7 @@
 import argparse
 import json
 from pathlib import Path
-import numpy as np
+
 import pandas as pd
 
 from .config import (
@@ -18,11 +18,13 @@ from .data import (
     prepare_aggregated_tracks,
     split_tracks,
     split_size_report,
-    genre_distribution_report,
 )
 from .normalization import normalize_file
 from .features.preprocessing import DimensionPreprocessor, fit_and_save_preprocessor
-from .engines.knn import DimensionKNNEngine
+from .features.schema import dimension_names
+from .engines.combiner import MultiAspectRecommender
+from .engines.knn import DimensionKNNEngine, default_metric
+from .engines.postprocessing import RecommendationFilters, catalog_metadata, select_recommendations
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -71,11 +73,22 @@ def build_parser() -> argparse.ArgumentParser:
         "recommend", help="Recommend similar tracks for a Spotify track ID across dimensions"
     )
     recommend_parser.add_argument("--track-id", required=True, help="Seed Spotify track ID")
-    recommend_parser.add_argument(
+    selection = recommend_parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--dimension",
-        choices=["mood", "acoustic", "rhythm", "harmonic", "genre"],
+        choices=dimension_names(),
         default="mood",
         help="Similarity dimension (default: mood)",
+    )
+    selection.add_argument(
+        "--dimensions",
+        nargs="+",
+        choices=dimension_names(),
+        help="Dimensions to combine using catalog percentiles",
+    )
+    recommend_parser.add_argument(
+        "--weights", nargs="+", type=float,
+        help="One non-negative weight per combined dimension, in the same order (default: equal)",
     )
     recommend_parser.add_argument(
         "--metric",
@@ -83,6 +96,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Distance metric (e.g., mahalanobis, euclidean, cosine). Default: optimal for dimension.",
     )
     recommend_parser.add_argument("--top-k", type=int, default=10, help="Number of recommendations")
+    recommend_parser.add_argument(
+        "--explicit", choices=("all", "clean", "explicit"), default="all",
+        help="Filter tracks by explicit content",
+    )
+    recommend_parser.add_argument(
+        "--remastered", choices=("all", "yes", "no"), default="all",
+        help="Filter tracks by remaster status",
+    )
+    recommend_parser.add_argument(
+        "--include-artist", action="append", default=[],
+        help="Require a credit for one of these artists (repeatable)",
+    )
+    recommend_parser.add_argument(
+        "--exclude-artist", action="append", default=[],
+        help="Exclude tracks credited to any of these artists (repeatable)",
+    )
     recommend_parser.add_argument(
         "--legacy",
         action="store_true",
@@ -114,15 +143,30 @@ def run_recommend(
     metric: str | None = None,
     top_k: int = 10,
     legacy: bool = False,
+    *,
+    dimensions: list[str] | None = None,
+    weights: list[float] | None = None,
+    filters: RecommendationFilters | None = None,
 ) -> pd.DataFrame:
     """Retrieve top-k recommendations for a given seed track."""
+    if top_k < 1:
+        raise ValueError("top_k must be positive.")
+    if weights is not None and (dimensions is None or len(weights) != len(dimensions)):
+        raise ValueError("Provide one --weights value per --dimensions entry.")
+    if dimensions is not None and (legacy or metric is not None):
+        raise ValueError("--dimensions uses the default metrics and conflicts with --legacy and --metric.")
     if legacy:
+        if filters is not None and filters != RecommendationFilters():
+            raise ValueError("Metadata filters require the exact recommender.")
         from .recommender import recommend_by_track_id
         return recommend_by_track_id(track_id, top_k, str(MODEL_PATH))
 
     df = pd.read_csv(PROCESSED_NORMALIZED_PATH)
     splits = pd.read_csv(SPLIT_ASSIGNMENTS_PATH)
-    merged = df.merge(splits[["track_id", "split"]], on="track_id")
+    split_columns = ["track_id", "split"]
+    if "group_id" in splits:
+        split_columns.append("group_id")
+    merged = df.merge(splits[split_columns], on="track_id")
 
     query_row = merged[merged["track_id"] == track_id]
     if query_row.empty:
@@ -131,46 +175,31 @@ def run_recommend(
     # Train catalog
     train_df = merged[merged["split"] == "train"].reset_index(drop=True)
 
-    # Resolve default metric
-    if metric is None:
-        if dimension == "mood":
-            metric = "mahalanobis"
-        elif dimension == "genre":
-            metric = "cosine"
-        else:
-            metric = "euclidean"
-
     preprocessor = DimensionPreprocessor.load(PREPROCESSOR_PATH)
-    X_train = preprocessor.transform_dimension(train_df, dimension)
-    X_query = preprocessor.transform_dimension(query_row, dimension)
+    if dimensions is not None:
+        combiner = MultiAspectRecommender(preprocessor, dimensions).fit(train_df)
+        dimension_weights = dict(zip(dimensions, weights)) if weights is not None else None
+        scores = combiner.recommend(query_row, top_k, dimension_weights, filters=filters)
+    else:
+        metric = default_metric(dimension) if metric is None else metric
+        X_train = preprocessor.transform_dimension(train_df, dimension)
+        X_query = preprocessor.transform_dimension(query_row, dimension)
+        catalog = catalog_metadata(train_df)
+        engine = DimensionKNNEngine(dimension, metric).fit(X_train, catalog.index)
+        distances = engine.distances_to_catalog(X_query)[0]
+        ranked = pd.DataFrame({"distance": distances}, index=catalog.index)
+        ranked = ranked.sort_values(["distance", "track_id"])
+        scores = select_recommendations(ranked, catalog, query_row, top_k, filters).round(4)
 
-    engine = DimensionKNNEngine(dimension=dimension, metric=metric).fit(
-        X_train, train_df["track_id"].tolist()
-    )
-    distances, neighbor_ids = engine.query(X_query, top_k=top_k)
-
-    rec_ids = neighbor_ids[0]
-    rec_dists = distances[0]
-
-    track_lookup = train_df.set_index("track_id")
-    results = []
-    for rank, (tid, dist) in enumerate(zip(rec_ids, rec_dists), start=1):
-        row = track_lookup.loc[tid]
-        results.append({
-            "rank": rank,
-            "track_id": tid,
-            "track_name": row["track_name"],
-            "artists": row["artists"],
-            "album_name": row["album_name"],
-            "genres": row["genres"],
-            "distance": round(float(dist), 4),
-        })
-
-    return pd.DataFrame(results)
+    metadata = train_df.set_index("track_id")[["track_name", "artists", "album_name", "genres"]]
+    results = metadata.loc[scores.index].join(scores).reset_index()
+    results.insert(0, "rank", range(1, len(results) + 1))
+    return results
 
 
 def main() -> None:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
 
     if args.command == "download":
         destination = download_dataset()
@@ -220,14 +249,26 @@ def main() -> None:
         fit_and_save_preprocessor(args.normalized, args.splits, args.output)
 
     elif args.command == "recommend":
-        recs = run_recommend(
-            track_id=args.track_id,
-            dimension=args.dimension,
-            metric=args.metric,
-            top_k=args.top_k,
-            legacy=args.legacy,
-        )
-        print(f"\nRecommendations for track '{args.track_id}' [Dimension: {args.dimension}]:")
+        try:
+            recs = run_recommend(
+                track_id=args.track_id,
+                dimension=args.dimension,
+                metric=args.metric,
+                top_k=args.top_k,
+                legacy=args.legacy,
+                dimensions=args.dimensions,
+                weights=args.weights,
+                filters=RecommendationFilters(
+                    explicit={"all": None, "clean": False, "explicit": True}[args.explicit],
+                    remastered={"all": None, "yes": True, "no": False}[args.remastered],
+                    include_artists=tuple(args.include_artist),
+                    exclude_artists=tuple(args.exclude_artist),
+                ),
+            )
+        except ValueError as error:
+            parser.error(str(error))
+        dimensions_label = ", ".join(args.dimensions) if args.dimensions else args.dimension
+        print(f"\nRecommendations for track '{args.track_id}' [{dimensions_label}]:")
         print(recs.to_string(index=False))
 
     elif args.command == "benchmark":
